@@ -5,7 +5,7 @@ import { send, json, redirect, setCookie, rateLimit, HttpError } from '../http.j
 import { search, geocode, project, tradesOf, publicView, memberView, outcodeOf, siteRecords, sameSite } from '../data.js';
 import { present } from '../present.js';
 import { projectCard, projectCards, lockedCard, picture, monthOf, imgSrc } from '../ui/card.js';
-import { rank, item, match, NOUNS } from '../relevance.js';
+import { distinct, rank, item, match, NOUNS } from '../relevance.js';
 import { sales } from '../sales.js';
 import { AUDIENCES, LOCATIONS, STATUSES, KINDS, slugify } from '../taxonomy.js';
 import { BRAND } from '../config.js';
@@ -86,7 +86,7 @@ async function results(c) {
   const samples = Math.min(c.cfg.samples, 3);
   // Free rows are ranked for the trade unless the visitor asked for another order.
   const ranked = c.member ? [] : f.sort === 'best' ? rank(found.all, f.trade, samples) : found.all.slice(0, samples).map(row => rank([row], f.trade)[0]);
-  const items = ranked.slice(0, samples).map(a => item(a, f.trade));
+  const items = distinct(ranked.slice(0, samples).map(a => item(a, f.trade)));
   const rows = c.member ? found.rows : items;
   const remaining = found.total - rows.length;
   const taken = new Set(items.map(i => i.id));

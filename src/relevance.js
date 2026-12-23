@@ -102,14 +102,17 @@ export const item = (a, trade = '') => ({
 // One project's match, for its own page.
 export const match = (row, trade = '') => item(assess(row, trade), trade);
 
-export async function examples(env, { trade = '', area = '', limit = 3 } = {}) {
-  const found = await search(env, { trade, area, trades: AUDIENCES[trade]?.trades.length ? AUDIENCES[trade].trades : undefined, limit: 1 });
-  // Illustrative photos only, so a short list never shows the same one twice.
+// Illustrative photos only, so a short list never shows the same one twice.
+export const distinct = items => {
   const used = new Set(), spare = ['dormer', 'extension', 'housing', 'roof', 'conversion', 'newbuild', 'site', 'street'];
-  const items = rank(found.all, trade, limit).slice(0, limit).map(a => item(a, trade)).map(i => {
+  return items.map(i => {
     const image = used.has(i.image) ? spare.find(k => !used.has(k)) || i.image : i.image;
     used.add(image);
     return { ...i, image };
   });
-  return { total: found.total, items };
+};
+
+export async function examples(env, { trade = '', area = '', limit = 3 } = {}) {
+  const found = await search(env, { trade, area, trades: AUDIENCES[trade]?.trades.length ? AUDIENCES[trade].trades : undefined, limit: 1 });
+  return { total: found.total, items: distinct(rank(found.all, trade, limit).slice(0, limit).map(a => item(a, trade))) };
 }
