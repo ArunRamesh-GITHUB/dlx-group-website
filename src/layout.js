@@ -3,6 +3,9 @@ import { send } from './http.js';
 import { BRAND } from './config.js';
 import { STATUSES } from './taxonomy.js';
 
+// Change this whenever a file in public/css or public/js changes, or visitors keep the cached copy.
+export const ASSETS = '3';
+
 export const ukDate = d => d ? new Date(d.length === 7 ? d + '-01' : d).toLocaleDateString('en-GB', d.length === 7 ? { month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short', year: 'numeric' }) : 'Unknown';
 export const logo = () => h`<a class="logo" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#ff5c00"/><path d="M8 25V13l8-6 8 6v12h-5v-7h-6v7Z" fill="#101114"/></svg>DLX <span>Intelligence</span></a>`;
 
@@ -20,7 +23,7 @@ export function page(c, opts, body) {
 <title>${title}</title><meta name="description" content="${opts.description || 'Planning and development intelligence for construction businesses in the East Midlands.'}">
 <link rel="canonical" href="${canonical}">${noindex ? raw('<meta name="robots" content="noindex">') : ''}
 <meta property="og:title" content="${opts.title || BRAND.name}"><meta property="og:description" content="${opts.description || ''}"><meta property="og:url" content="${canonical}"><meta property="og:type" content="website"><meta property="og:image" content="${site}${opts.image || '/og.png'}"><meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/css/site.css">${(opts.styles || []).map(s => h`<link rel="stylesheet" href="${s}">`)}
+<link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/css/site.css?v=${ASSETS}">${(opts.styles || []).map(s => h`<link rel="stylesheet" href="${s}?v=${ASSETS}">`)}
 ${opts.jsonld ? raw('<script type="application/ld+json">' + JSON.stringify(opts.jsonld).replace(/</g, '\\u003c') + '</script>') : ''}</head>
 <body><a class="skip" href="#main">Skip to content</a>
 <header class="top"><div class="wrap">${logo()}${nav}</div></header>
@@ -28,7 +31,7 @@ ${forced ? h`<p class="preview-flag">Preview: “${forced}” state · <a href="
 <main id="main">${body}</main>
 <footer><div class="wrap">${logo()}<p><a href="/opportunities">Search projects</a><a href="/map">Map</a><a href="/reports">Area reports</a><a href="/free">Free briefing</a><a href="/pricing">Pricing</a><a href="${account}">Log in</a></p><p><a href="/about">About</a><a href="/data-sources">Data sources</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/cookies">Cookies</a><a href="/refund-policy">Refunds and cancellation</a><a href="/contact">Contact</a></p>
 <p class="fine">${BRAND.legal}</p><p class="fine">A planning record is not a confirmed contract, tender or start date. Photographs are illustrative.</p></div></footer>
-<script src="/js/site.js" defer></script>${(opts.scripts || []).map(s => h`<script src="${s}" defer></script>`)}</body></html>`;
+<script src="/js/site.js?v=${ASSETS}" defer></script>${(opts.scripts || []).map(s => h`<script src="${s}?v=${ASSETS}" defer></script>`)}</body></html>`;
   return send(String(doc), { status: opts.status || 200, headers: opts.headers });
 }
 

@@ -1,3 +1,4 @@
+import { ASSETS } from '../layout.js';
 // Free briefing form and priority-access form. Both post to routes in pages/growth.js.
 import { h } from '../html.js';
 import { emailReady } from '../config.js';
@@ -16,7 +17,7 @@ export const PRIORITY_CONSENT = 'Email me when DLX Intelligence Pro membership o
 export const honeypot = () => h`<div style="position:absolute;left:-9999px" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label></div>`;
 const hiddenFields = values => Object.entries(values).map(([k, v]) => v ? h`<input type="hidden" name="${k}" value="${v}">` : '');
 // The stylesheet travels with the form, so pages need no extra setup.
-export const styles = h`<link rel="stylesheet" href="/css/signup.css">`;
+export const styles = h`<link rel="stylesheet" href="/css/signup.css?v=${ASSETS}">`;
 const emailField = () => h`<label class="signup-email">Email<input name="email" type="email" autocomplete="email" required maxlength="200" placeholder="you@yourfirm.co.uk"></label>`;
 
 export const signupForm = (c, { area = '', trade = '' } = {}) => {
