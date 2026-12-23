@@ -10,7 +10,9 @@ export const DEFAULTS = {
   checkoutEnabled: true,
   headline: 'Find upcoming construction work in your area.',
   subheadline: 'Discover new developments and planning approvals that could require your services.',
-  cta: 'Find opportunities'
+  cta: 'Find opportunities',
+  // {key:{enabled,variants:[{id,value,weight}]}}; see experiments.js. Only one can be enabled.
+  experiments: {}
 };
 export const BRAND = {
   name: 'DLX Intelligence', email: 'support@dlxsolutions.co.uk',
@@ -18,7 +20,9 @@ export const BRAND = {
 };
 // On the live site, anything that depends on email stays closed until email is switched on.
 export const emailReady = env => env.ENVIRONMENT !== 'production' || env.EMAIL_MODE === 'live';
-export const paymentsReady = env => env.ENVIRONMENT !== 'production' || !!(env.STRIPE_SECRET_KEY && env.STRIPE_PRICE_ID);
+// The buy button appears only where checkout can actually complete, in every environment.
+export const paymentsReady = env => !!(env.STRIPE_SECRET_KEY && env.STRIPE_PRICE_ID && env.STRIPE_WEBHOOK_SECRET)
+  && !(/^(sk|rk)_live_/.test(env.STRIPE_SECRET_KEY) && env.ALLOW_LIVE_BILLING !== 'true');
 
 export async function config(env) {
   const row = env.DB && await one(env, "SELECT value FROM settings WHERE name='config'");

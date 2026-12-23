@@ -1,0 +1,21 @@
+/* Results and project pages. */
+.pcard{display:flex;flex-direction:column;overflow:hidden;background:#fff;border:1px solid #e1e3e8;border-radius:14px;box-shadow:0 6px 20px rgba(16,17,20,.07)}
+.pcard-media,.phero{position:relative;margin:0;background:#101114}
+.pcard-media img{display:block;width:100%;height:auto;aspect-ratio:8/5;object-fit:cover}
+.pcard-media figcaption,.phero figcaption{position:absolute;right:8px;bottom:8px;background:rgba(16,17,20,.82);color:#fff;font-size:.72rem;padding:2px 8px;border-radius:4px}
+.pcard-body{display:flex;flex-direction:column;flex:1;padding:16px 18px}
+.pcard-title{font-size:1.25rem;line-height:1.2;margin-bottom:6px}.pcard-title a{color:#101114;text-decoration:none}.pcard-title a:hover{text-decoration:underline}
+.pcard-meta{font-size:.85rem;color:#50545c}
+.pcard-more{margin:auto 0 0}.pcard-more a{display:inline-block;font-weight:700;color:#101114;border-bottom:3px solid #ff5c00;padding:4px 0;text-decoration:none}
+.chips .chip{display:inline-block;background:#f5f6f8;color:#101114;border:1px solid #d9dce2;border-radius:99px;padding:2px 12px;font-size:.82rem;font-weight:600;margin:0 4px 4px 0}
+.chips .chip-likely{background:#fff;border-style:dashed}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.pcard-locked{background:#101114;color:#fff;border-color:#101114;min-height:170px}.pcard-locked .pcard-title,.pcard-locked .pcard-meta{color:#fff}
+.pcard-lock{display:flex;align-items:center;gap:8px;color:#ffd600;font-weight:700}
+.unlock{background:#ff5c00;color:#101114;border-radius:16px;padding:28px 22px;margin:8px 0 32px}.unlock h2,.unlock .price,.unlock .price small,.unlock a,.unlock .fine{color:#101114}
+.unlock .btn{background:#101114;border-color:#101114;color:#fff}
+.unlock ul{padding-left:20px}
+.phero{border-radius:16px;overflow:hidden;margin-bottom:24px}.phero img{display:block;width:100%;height:clamp(180px,38vw,330px);object-fit:cover}
+.psummary{font-size:1.15rem}
+.pnext{background:#ffd600;color:#101114;border-radius:12px;padding:18px 20px;margin-bottom:24px}.pnext h2{color:#101114;font-size:1.2rem}
+.tradewhy{list-style:none;padding:0}.tradewhy li{background:#f5f6f8;border-radius:10px;padding:10px 14px;margin-bottom:8px}

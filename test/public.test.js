@@ -23,9 +23,9 @@ test('free pages never contain premium fields', async () => {
 test('search shows the real count and only three free samples', async () => {
   const env = makeEnv(); await seed(env, 12);
   const res = await client(env).get('/opportunities?trade=roofers');
-  assert.match(res.text, /12 matching records/);
-  assert.equal(res.text.match(/class="card"/g).length, 3);
-  assert.match(res.text, /Unlock all 12 matching records/);
+  assert.match(res.text, /12 projects found/);
+  assert.equal(res.text.match(/class="pcard"/g).length, 3);
+  assert.match(res.text, /Unlock the remaining 9 projects/);
 });
 
 test('thin coverage offers notification instead of a sale', async () => {
@@ -72,7 +72,7 @@ test('places resolve through the geocoder and full postcodes are reduced', async
   await seed(env, 3);
   const res = await client(env).get('/opportunities?where=NG7+2RD');
   assert.deepEqual(asked, ['https://api.postcodes.io/outcodes/NG7']);
-  assert.match(res.text, /within 15 miles of NG7/);
+  assert.match(res.text, /Within 15 miles of NG7/);
   assert.doesNotMatch(res.text, /2RD/);
   assert.ok(Math.abs(milesBetween(52.95, -1.15, 52.92, -1.47) - 13.5) < 1);
 });
@@ -104,9 +104,12 @@ test('analytics respects objection and ignores bots', async () => {
 test('live site without email or payments offers no dead ends', async () => {
   const env = makeEnv({ ENVIRONMENT: 'production' }); await seed(env, 12);
   const web = client(env);
-  assert.doesNotMatch((await web.get('/discover')).text, /href="\/(checkout|free)\?/);
-  for (const p of ['/free', '/login', '/contact', '/corrections']) assert.match((await web.get(p)).text, /Email us instead/, p);
-  assert.match((await web.post('/free', { email: 'a@example.test' })).text, /Email us instead/);
+  const home = (await web.get('/discover')).text;
+  assert.match(home, /Join priority access/);
+  assert.doesNotMatch(home, /Get instant access/);
+  assert.match((await web.get('/checkout')).text, /priority/i);
+  assert.match((await web.get('/login')).text, /Log in is not open yet/);
+  for (const p of ['/free', '/contact', '/corrections']) assert.doesNotMatch((await web.get(p)).text, /Email us instead/, p);
   env.EMAIL_MODE = 'live';
-  assert.doesNotMatch((await web.get('/login')).text, /Email us instead/);
+  assert.doesNotMatch((await web.get('/login')).text, /not open yet/);
 });

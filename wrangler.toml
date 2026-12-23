@@ -11,7 +11,7 @@ ENVIRONMENT = "production"
 EMAIL_MODE = "preview"
 
 [env.preview.vars]
-SITE_URL = "https://feat-dlx-intelligence.dlx-group-website.pages.dev"
+SITE_URL = "https://redesign-conversion.dlx-group-website.pages.dev"
 ENVIRONMENT = "preview"
 EMAIL_MODE = "preview"
 

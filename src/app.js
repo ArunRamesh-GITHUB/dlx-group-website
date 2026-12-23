@@ -4,7 +4,8 @@ import { config, emailReady, BRAND } from './config.js';
 import { message } from './layout.js';
 import { modules } from './routes.js';
 
-const NEEDS_EMAIL = /^\/(free|coverage|login|contact|enterprise|corrections)(\/|$)/;
+// Signing in cannot work until email is live. Every other form stores what it is given and says so.
+const NEEDS_EMAIL = /^\/login(\/|$)/;
 
 const compile = path => new RegExp('^' + path.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '/?$');
 const table = modules.flatMap(m => m.routes).map(([method, path, handler, opts]) => ({ method, re: compile(path), handler, opts: opts || {} }));
@@ -28,7 +29,7 @@ export async function handle(req, env, ctx = {}) {
     c.admin = isAdmin(env, c.user);
     if (match?.opts.auth && !c.user) return redirect('/login?next=' + encodeURIComponent(url.pathname));
     if (match?.opts.admin && !c.admin) return message(c, 'Page not found', 'That page does not exist.', 404);
-    if (!emailReady(env) && NEEDS_EMAIL.test(url.pathname)) return message(c, 'Email us instead', `This part of the site is not open yet. For enquiries, corrections or removal requests, or to hear when it opens, email ${BRAND.email}.`);
+    if (!emailReady(env) && NEEDS_EMAIL.test(url.pathname)) return message(c, 'Log in is not open yet', `Sign-in links are sent by email, which is not switched on yet. For help, email ${BRAND.email}.`);
     const res = match && await match.handler(c);
     return res || message(c, 'Page not found', 'That page does not exist or has moved.', 404);
   } catch (e) {

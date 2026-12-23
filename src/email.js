@@ -2,11 +2,12 @@
 // Project facts come only from search()+publicView (memberView only for current members).
 import { all, one, run, now } from './db.js';
 import { search, publicView, memberView } from './data.js';
-import { BRAND, config, price as planPrice } from './config.js';
+import { BRAND, config, emailReady, price as planPrice } from './config.js';
 import { LOCATIONS, AUDIENCES, STATUSES } from './taxonomy.js';
 import { isMember } from './session.js';
 import { emailSettings } from './growth/schedule.js';
-import { unsubscribeLink, preferencesLink } from './growth/links.js';
+import { signedLink, unsubscribeLink, preferencesLink } from './growth/links.js';
+import { OFFER } from './ui/signup.js';
 
 const site = env => env.SITE_URL || '';
 const areaName = a => (LOCATIONS[a] || LOCATIONS['east-midlands']).name;
@@ -17,7 +18,12 @@ const credits = rows => [...new Set(rows.map(r => r.attribution).filter(Boolean)
 const examples = (env, rows) => rows.length
   ? `${rows.map(v => line(env, v)).join('\n\n')}\n\nData: ${credits(rows)}\nA planning record is not a confirmed contract, tender or start date.`
   : 'We do not have a current record matching your choices to show today, so we have not included any examples.';
-const pick = async (env, d, n) => (await matching(env, d, n)).rows.map(publicView);
+// Best local examples first: featured, approved, described, larger, then newest. Refused and withdrawn are left out.
+const score = p => [p.featured ? 1 : 0, p.status === 'approved' ? 1 : 0, p.public_summary ? 1 : 0, p.units || 0, p.decided || p.submitted || ''];
+const better = (a, b) => { const x = score(a), y = score(b), i = x.findIndex((v, n) => v !== y[n]); return i < 0 ? 0 : x[i] < y[i] ? 1 : -1; };
+const best = async (env, d) => (await matching(env, d)).all.filter(p => !['refused', 'withdrawn'].includes(p.status)).sort(better);
+// skip lets later emails show different records; with too few, the best are repeated.
+const pick = async (env, d, n, skip = 0) => { const rows = await best(env, d); return rows.slice(rows.length > skip ? skip : 0).slice(0, n).map(publicView); };
 const forWhat = d => `${AUDIENCES[d.trade] ? AUDIENCES[d.trade].plural.toLowerCase() + ' in ' : ''}${areaName(d.area)}`;
 const mail = (subject, ...paragraphs) => ({ subject, text: paragraphs.filter(Boolean).join('\n\n') });
 
@@ -26,18 +32,19 @@ const GUIDE = [
   '- "Awaiting decision" means nothing is permitted yet. Useful for an early introduction, not for pricing.',
   '- "Approved" means permission was granted. It does not mean work has been let, funded or started.',
   '- Conditions applications can suggest someone is preparing to build, but they do not prove it.',
-  '- Check the original record before you contact anyone, and follow the rules on unsolicited marketing.'
+  '- Think about timing: groundworks come early, roofing and windows follow the structure, kitchens and flooring come late.',
+  '- Check the original record before you contact anyone. Do not send marketing email or texts to private householders without consent, and screen calls against the Telephone Preference Service.'
 ].join('\n');
 
 export const templates = {
-  confirm: async d => mail('Confirm your free briefing', 'Someone (we hope you) asked for the free DLX Intelligence briefing using this address.', `Confirm here:\n${d.link}`, 'The link lasts 7 days. If this was not you, ignore this email and you will hear nothing more.', BRAND.legal),
-  sample: async (d, env) => mail(`Your sample: opportunities for ${forWhat(d)}`, 'You are confirmed. Here is a sample from our published records.', examples(env, await pick(env, d, 3))),
-  day2: async (d, env) => mail(`A local example: ${forWhat(d)}`, 'One record from our published data, shown as any free visitor would see it.', examples(env, await pick(env, d, 1))),
-  day4: async (d, env) => mail('Using planning records to find work', GUIDE, `Browse current records: ${site(env)}/opportunities`),
-  day7: async (d, env) => mail(`Roundup: ${forWhat(d)}`, 'Recent records matching your choices.', examples(env, await pick(env, d, 5))),
+  confirm: async d => mail('Confirm your free briefing', 'Someone (we hope you) asked for the free DLX Intelligence briefing using this address.', OFFER, `Confirm here:\n${d.link}`, 'The link lasts 7 days. If this was not you, ignore this email and you will not get the briefing.', d.off && `Remove this address:\n${d.off}`, BRAND.legal),
+  sample: async (d, env) => mail(`Your first local projects: ${forWhat(d)}`, 'You are on. Here are some of the strongest current records we hold for your choices.', examples(env, await pick(env, d, 3))),
+  day2: async (d, env) => mail(`One to look at: ${forWhat(d)}`, 'Open the record, check the council source, then decide whether an introduction is worthwhile.', examples(env, await pick(env, d, 1, 3))),
+  day4: async (d, env) => mail('How to turn planning records into work', GUIDE, `Search current records: ${site(env)}/opportunities`),
+  day7: async (d, env) => mail(`Project roundup: ${forWhat(d)}`, 'The strongest records matching your choices.', examples(env, await pick(env, d, 5))),
   day10: async (d, env) => {
     const cfg = await config(env);
-    return mail(`What ${cfg.plan.name} adds`, `Membership costs ${planPrice(cfg)} per ${cfg.plan.interval}. It adds the fuller record (including address, reference and source link where available), saved searches with alerts, project tracking and CSV export.`, 'Examples of records, in the free view:', examples(env, await pick(env, d, 3)), `Details: ${site(env)}/pricing`);
+    return mail(`What ${cfg.plan.name} adds to your week`, `Membership costs ${planPrice(cfg)} per ${cfg.plan.interval}. It adds the fuller record (including address, reference and source link where available), saved searches with alerts, project tracking and CSV export.`, 'Examples of records, in the free view:', examples(env, await pick(env, d, 3)), `Details: ${site(env)}/pricing`);
   },
   day14: async (d, env) => {
     const cfg = await config(env), r = await matching(env, d, 1), enough = r.total >= cfg.minCurrentForSale;
@@ -45,12 +52,12 @@ export const templates = {
       enough ? `If that is useful, membership details are here: ${site(env)}/pricing` : 'That is limited coverage, so we would not suggest paying for it yet.');
   },
   weekly: async (d, env) => {
-    const seen = new Set(d.seen || []), rows = (await matching(env, d, 100)).all.filter(p => !seen.has(p.id)).slice(0, 5).map(publicView);
+    const seen = new Set(d.seen || []), rows = (await best(env, d)).filter(p => !seen.has(p.id)).slice(0, 5).map(publicView);
     return { ...mail(`This week: ${forWhat(d)}`, `${rows.length} selected opportunit${rows.length === 1 ? 'y' : 'ies'} for you.`, examples(env, rows)), skip: !rows.length, ids: rows.map(r => r.id) };
   },
   'new-coverage': async (d, env) => {
     const r = await matching(env, d, 3);
-    return { ...mail(`Coverage update: ${areaName(d.area)}`, `You asked us to tell you about ${forWhat(d)}. We now hold ${r.total} current record${r.total === 1 ? '' : 's'}.`, examples(env, r.rows.map(publicView))), skip: !r.total };
+    return { ...mail(`Coverage update: ${areaName(d.area)}`, `You asked us to tell you about ${forWhat(d)}. We now hold ${r.total} current record${r.total === 1 ? '' : 's'}.`, examples(env, await pick(env, d, 3))), skip: !r.total };
   },
   alert: async (d, env) => {
     const user = d.userId && await one(env, 'SELECT * FROM users WHERE id=?', d.userId), member = await isMember(env, user), rows = [];
@@ -84,6 +91,13 @@ export async function render(env, row) {
     data = { ...data, ...JSON.parse(sub?.prefs || '{}') };
     if (row.template === 'weekly') data.seen = (await all(env, "SELECT data FROM outbox WHERE email=? AND template='weekly' AND id<>? ORDER BY id DESC LIMIT 12", row.email, row.id || 0)).flatMap(r => JSON.parse(r.data).ids || []);
   }
+  let x;
+  if (row.template === 'confirm' && data.at) {
+    // Signed now, not at sign-up. Reused for a day so that a retry sends the provider an identical message.
+    x = Number(data.x) > Date.now() + 6 * 864e5 ? data.x : String(Date.now() + 7 * 864e5);
+    data.link = await signedLink(env, '/free/confirm', 'confirm', row.email, { area: data.area || '', trade: data.trade || '', at: data.at, x });
+    data.off = await unsubscribeLink(env, row.email);
+  }
   if (!templates[row.template]) throw new Error('unknown template ' + row.template);
   const m = await templates[row.template](data, env), headers = {};
   let text = m.text;
@@ -94,7 +108,7 @@ export async function render(env, row) {
     headers['List-Unsubscribe'] = `<${off}>`;
     headers['List-Unsubscribe-Post'] = 'List-Unsubscribe=One-Click';
   }
-  return { subject: m.subject, text, headers, skip: m.skip, ids: m.ids };
+  return { subject: m.subject, text, headers, skip: m.skip, ids: m.ids, x };
 }
 
 // Why a row must not be sent now, or null.
@@ -118,6 +132,8 @@ const sentSince = async (env, since) => (await one(env, "SELECT COUNT(*) n FROM 
 export async function deliver(env, { limit = 3 } = {}) {
   const mode = ['test', 'live'].includes(env.EMAIL_MODE) ? env.EMAIL_MODE : 'preview';
   const result = { mode, sent: 0, preview: 0, skipped: 0, retry: 0, failed: 0, capped: 0 };
+  // On the live site a preview run would use up mail that is waiting for email to be switched on.
+  if (mode === 'preview' && !emailReady(env)) return { ...result, held: true };
   if (mode !== 'preview' && !(env.RESEND_API_KEY && env.EMAIL_FROM)) return { ...result, error: 'email provider not configured' };
   const settings = await emailSettings(env), t = now();
   let day = await sentSince(env, t.slice(0, 10)), month = await sentSince(env, t.slice(0, 7));
@@ -136,8 +152,13 @@ export async function deliver(env, { limit = 3 } = {}) {
       if (why) { await finish('cancelled', why); result.skipped++; continue; }
       const m = await render(env, row);
       if (m.skip) { await finish('skipped', 'nothing to send'); result.skipped++; continue; }
-      if (m.ids) await run(env, 'UPDATE outbox SET data=? WHERE id=?', JSON.stringify({ ...JSON.parse(row.data), ids: m.ids }), row.id);
+      if (m.ids || m.x) await run(env, 'UPDATE outbox SET data=? WHERE id=?', JSON.stringify({ ...JSON.parse(row.data), ...(m.ids && { ids: m.ids }), ...(m.x && { x: m.x }) }), row.id);
       await run(env, 'UPDATE outbox SET subject=?,body=? WHERE id=?', m.subject, m.text, row.id);
+      // Test mode on the live site: real people's mail waits for live mode.
+      if (mode === 'test' && !emailReady(env) && !testRecipient(env, row.email)) {
+        await run(env, "UPDATE outbox SET status='queued',attempts=?,send_after=? WHERE id=?", row.attempts, new Date(Date.now() + 864e5).toISOString(), row.id);
+        result.skipped++; continue;
+      }
       if (mode === 'preview' || (mode === 'test' && !testRecipient(env, row.email))) { await finish('preview', mode === 'test' ? 'not a test recipient' : null); result.preview++; continue; }
       const res = await (env.fetch || fetch)('https://api.resend.com/emails', {
         method: 'POST',

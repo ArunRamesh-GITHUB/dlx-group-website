@@ -1,0 +1,8 @@
+.signup{max-width:640px;margin:0 0 16px}
+.signup-offer{margin:0 0 8px;font-size:1.05rem}
+.signup-row{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:8px}
+.signup-email{flex:1 1 220px;margin:0}
+.signup-row .btn{flex:0 0 auto}
+.signup-consent{display:flex;gap:8px;align-items:flex-start;font-weight:400;font-size:.82rem;line-height:1.45}
+.signup-consent input{flex:0 0 auto;margin:2px 0 0}
+@media(max-width:480px){.signup-row .btn{width:100%}}

@@ -9,10 +9,15 @@ import { LOCATIONS, AUDIENCES } from '../taxonomy.js';
 import { api, fulfil, handleEvent, reconcile, stripeReady, siteUrl, verifySignature } from '../stripe.js';
 import { context, query, hidden, view, browserAdvice } from './common.js';
 import { sendLoginLink } from './auth.js';
+import { priorityForm } from '../ui/signup.js';
 
 const CONSENT = 'Start my access now. For digital content, I understand I lose my 14-day right to cancel once access begins. For services, I will pay for the days used if I cancel.';
 const open = c => c.cfg.checkoutEnabled && stripeReady(c.env);
-const notOpen = c => view(c, 'Membership is not open yet', h`<h1>Membership is not open yet</h1><p>We are not taking payments at the moment. You can still search for free, or join the free briefing and we will tell you when membership opens.</p><p><a class="btn" href="/free">Get the free briefing</a> <a class="btn btn-ghost" href="/opportunities">Search opportunities</a></p>`, { narrow: true, focused: true });
+const notOpen = c => view(c, 'Membership is not open yet', h`<h1>Membership is not open yet</h1><p>We are not taking payments at the moment. Search is free in the meantime.</p>
+<div class="panel"><h2>${c.cfg.plan.name}</h2><p class="price">${price(c.cfg)} <small>per ${c.cfg.plan.interval}</small></p>
+<ul class="ticks"><li>Every record in the covered area, with address, reference and source link where available</li><li>Map, filters and saved searches</li><li>Weekly alerts for your area and trade</li><li>Watchlist, notes and CSV export (up to ${c.cfg.exportRowsPerMonth} rows a month)</li></ul>
+<p class="fine">A subscription that renews until you cancel. Not VAT registered, so no VAT is added. A planning record is not a confirmed contract, tender or start date.</p></div>
+${priorityForm(c, context(c.url.searchParams))}<p><a href="/free">Get the free briefing</a> or <a href="/opportunities">search opportunities</a>.</p>`, { narrow: true, focused: true });
 
 function summary(c, ctx, error) {
   const chosen = [ctx.trade && AUDIENCES[ctx.trade].label, ctx.area && LOCATIONS[ctx.area].name, ctx.outcode && `${ctx.radius || c.cfg.radiusMiles} miles of ${ctx.outcode}`].filter(Boolean).join(', ');

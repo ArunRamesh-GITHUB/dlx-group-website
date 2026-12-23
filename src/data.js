@@ -1,6 +1,8 @@
 // Search and the free/member boundary. Project rows leave the server only through publicView or memberView.
 import { all, one, run, now } from './db.js';
 import { LOCATIONS } from './taxonomy.js';
+import { score } from './present.js';
+export { score };
 
 const PUBLIC = ['id', 'authority', 'location_label', 'status', 'kind', 'type_label', 'units', 'current', 'sensitive', 'evidence_date', 'verified_at', 'attribution', 'licence', 'licence_url', 'source'];
 export function publicView(p) {
@@ -36,8 +38,38 @@ export async function geocode(env, q) {
   return null;
 }
 
+// One site, several applications. Grouped only when the full address matches and the positions agree,
+// or (with no position) both carry the same full postcode. Anything less certain stays separate.
+const POSTCODE = /\b[a-z]{1,2}\d[a-z\d]?\s*\d[a-z]{2}\b/;
+const addressKey = p => String(p.address || '').toLowerCase().replace(new RegExp(POSTCODE, 'g'), '').replace(/\bnottingham(?: city)?\b/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+export function sameSite(a, b) {
+  const key = addressKey(a);
+  if (!key || a.authority !== b.authority || key !== addressKey(b)) return false;
+  const [x, y] = [a, b].map(p => POSTCODE.exec(String(p.address).toLowerCase())?.[0].replace(/\s/g, ''));
+  if (x && y && x !== y) return false;
+  if (a.lat != null && b.lat != null) return Math.abs(a.lat - b.lat) < 0.0006 && Math.abs(a.lon - b.lon) < 0.001;
+  return !!x && x === y;
+}
+// Keeps the first (best ranked) record of each site. It takes the newest first_published so alerts still notice a new filing.
+function uniqueSites(rows) {
+  const seen = new Map(), out = [];
+  for (const p of rows) {
+    const key = p.authority + '|' + addressKey(p), at = (seen.get(key) || []).find(i => sameSite(out[i], p));
+    if (at == null) { seen.set(key, [...(seen.get(key) || []), out.length]); out.push(p); continue; }
+    const rep = out[at];
+    out[at] = { ...rep, also: (rep.also || 0) + 1, first_published: p.first_published > rep.first_published ? p.first_published : rep.first_published };
+  }
+  return out;
+}
+// Other published applications for the same site.
+export async function siteRecords(env, p) {
+  const rows = await all(env, "SELECT * FROM projects WHERE authority=? AND id<>? AND state='published' AND commercial_reuse=1 AND address IS NOT NULL AND (? IS NULL OR lat IS NULL OR lat BETWEEN ?-0.001 AND ?+0.001) ORDER BY COALESCE(decided,submitted,evidence_date) DESC LIMIT 2000", p.authority, p.id, p.lat, p.lat, p.lat);
+  return rows.filter(r => sameSite(p, r)).slice(0, 10);
+}
+
 // Filters: area (LOCATIONS slug), point {lat,lon,label}, radius (miles), trades[], status, kind, since (YYYY-MM-DD),
-// q (member keyword), older (include non-current), minor (include trees/signs), sort (recent|nearest), limit, offset.
+// q (member keyword), older (include non-current), minor (include trees/signs), sort (best|recent|nearest), limit, offset.
+// Results are one row per site.
 export async function search(env, f = {}) {
   const where = ["p.state='published'", 'p.commercial_reuse=1'], args = [];
   if (!f.older) where.push('p.current=1');
@@ -55,10 +87,14 @@ export async function search(env, f = {}) {
     where.push('p.lat BETWEEN ? AND ? AND p.lon BETWEEN ? AND ?'); args.push(f.point.lat - dLat, f.point.lat + dLat, f.point.lon - dLon, f.point.lon + dLon);
   }
   let rows = await all(env, `SELECT p.* FROM projects p WHERE ${where.join(' AND ')} ORDER BY p.featured DESC, COALESCE(p.decided,p.submitted,p.evidence_date) DESC, p.id LIMIT 3000`, ...args);
-  if (f.point) {
-    rows = rows.map(p => ({ ...p, miles: milesBetween(f.point.lat, f.point.lon, p.lat, p.lon) })).filter(p => p.miles <= radius);
-    if (f.sort === 'nearest') rows.sort((a, b) => a.miles - b.miles);
+  if (f.point) rows = rows.map(p => ({ ...p, miles: milesBetween(f.point.lat, f.point.lon, p.lat, p.lon) })).filter(p => p.miles <= radius);
+  if (f.sort === 'nearest' && f.point) rows.sort((a, b) => a.miles - b.miles);
+  else if (f.sort !== 'recent') {
+    // Best first: featured, then commercial usefulness in broad bands, then newest (the SQL order, kept by a stable sort).
+    const band = new Map(rows.map(p => [p, Math.round(score(p) / 20)]));
+    rows.sort((a, b) => (b.featured || 0) - (a.featured || 0) || band.get(b) - band.get(a));
   }
+  rows = uniqueSites(rows);
   const stages = {}; for (const p of rows) stages[p.status] = (stages[p.status] || 0) + 1;
   const offset = Math.max(Number(f.offset) || 0, 0), limit = Math.min(Number(f.limit) || 20, 100);
   const updated = rows.reduce((m, p) => (p.verified_at || '') > m ? p.verified_at : m, '');

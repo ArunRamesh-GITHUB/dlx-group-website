@@ -10,6 +10,7 @@ import { templates, render, redact, deliver } from '../email.js';
 import { EMAIL_DEFAULTS, emailSettings } from '../growth/schedule.js';
 import { adminWithdrawn } from './growth.js';
 import { analytics, MIN_SAMPLE } from '../admin/analytics.js';
+import { experimentsProblem } from '../experiments.js';
 
 export const PROJECT_STATES = ['draft', 'under_review', 'approved', 'published', 'withdrawn', 'archived'];
 const REQUEST_STATUSES = ['open', 'in_progress', 'resolved', 'rejected', 'notified'];
@@ -104,7 +105,7 @@ async function people(c) {
 async function requests(c) {
   const kind = c.url.searchParams.get('kind') || '';
   const rows = await all(c.env, "SELECT * FROM requests WHERE (?='' OR kind=?) ORDER BY status<>'open', id DESC LIMIT 200", kind, kind);
-  return view(c, 'Requests', h`<p class="tabs">${[['', 'All'], ['correction', 'Corrections'], ['refund', 'Refunds'], ['enterprise', 'Enterprise'], ['coverage', 'Coverage'], ['contact', 'Contact']].map(([k, t]) => h`<a href="/admin/requests?kind=${k}"${k === kind ? h` aria-current="page"` : ''}>${t}</a>`)}</p>`,
+  return view(c, 'Requests', h`<p class="tabs">${[['', 'All'], ['correction', 'Corrections'], ['refund', 'Refunds'], ['enterprise', 'Enterprise'], ['coverage', 'Coverage'], ['priority', 'Priority access'], ['contact', 'Contact']].map(([k, t]) => h`<a href="/admin/requests?kind=${k}"${k === kind ? h` aria-current="page"` : ''}>${t}</a>`)}</p>`,
     table(['Received', 'Kind', 'From', 'Message', 'Project', 'Status'], rows.map(r => [ukDate(r.at), r.kind, r.email, h`<div class="pre">${r.body}</div>`, r.project_id ? h`<a href="/admin/preview?project=${r.project_id}">View</a>` : '',
       rowForm(`/admin/requests/${r.id}`, h`<select name="status" aria-label="Status">${options(REQUEST_STATUSES, r.status)}</select>`)])));
 }
@@ -121,7 +122,7 @@ async function outbox(c) {
   const status = c.url.searchParams.get('status') || '';
   const rows = await all(c.env, "SELECT * FROM outbox WHERE (?='' OR status=?) ORDER BY id DESC LIMIT 200", status, status);
   const suppressed = await all(c.env, 'SELECT * FROM suppressions ORDER BY at DESC LIMIT 100');
-  return view(c, 'Email', h`<p class="fine">Mode: ${c.env.EMAIL_MODE || 'preview'}. In preview mode nothing is sent.</p><p class="tabs">${['', 'queued', 'preview', 'sent', 'failed', 'cancelled', 'skipped'].map(s => h`<a href="/admin/email?status=${s}"${s === status ? h` aria-current="page"` : ''}>${s || 'All'}</a>`)}</p>`,
+  return view(c, 'Email', h`<p class="fine">Mode: ${c.env.EMAIL_MODE || 'preview'}. In preview mode nothing is sent; on the live site queued messages wait until the mode is live.</p><p class="tabs">${['', 'queued', 'preview', 'sent', 'failed', 'cancelled', 'skipped'].map(s => h`<a href="/admin/email?status=${s}"${s === status ? h` aria-current="page"` : ''}>${s || 'All'}</a>`)}</p>`,
     table(['#', 'To', 'Template', 'Status', 'Tries', 'Due or sent', 'Error', ''], rows.map(r => [h`<a href="/admin/email/${r.id}">${r.id}</a>`, r.email, r.template, r.status, r.attempts, (r.sent_at || r.send_after).slice(0, 16).replace('T', ' '), r.error || '',
       r.status === 'failed' ? h`<form method="post" action="/admin/email/${r.id}/retry"><button class="btn btn-small">Retry</button></form>` : ''])),
     h`<h2>Template preview</h2><p>${Object.keys(templates).map(n => h`<a href="/admin/email/templates/${n}">${n}</a> `)}</p><h2>Suppressions</h2>`, table(['Email', 'Reason', 'Date'], suppressed.map(s => [s.email, s.reason, ukDate(s.at)])));
@@ -155,6 +156,8 @@ async function settingsPage(c, error = '', values) {
     h`<p class="fine">Only the values you override are stored. The amount charged is set by the Stripe price, so change both together.</p>
 <form method="post" action="/admin/settings" class="panel"><div class="field"><label for="config">Pricing and site configuration (JSON)</label><textarea id="config" name="config" rows="14" spellcheck="false">${config_}</textarea></div>
 <div class="field"><label for="email">Email sequence and caps (JSON)</label><textarea id="email" name="email" rows="10" spellcheck="false">${mail}</textarea></div><button class="btn">Save settings</button></form>
+<h2>Experiments</h2><p class="fine">Add an "experiments" key to the site configuration. One can be enabled at a time. Keys: headline, cta, finder (guided or single), samples (1 to 12), offer, heroImage (image key), newsletterPlacement. Example:</p>
+<pre class="panel pre">${'{"experiments":{"headline":{"enabled":true,"variants":[{"id":"a","value":"Find local construction work.","weight":1},{"id":"b","value":"See what is being built near you.","weight":1}]}}}'}</pre>
 <h2>Defaults</h2><pre class="panel pre">${JSON.stringify(DEFAULTS, null, 2)}</pre><pre class="panel pre">${JSON.stringify(EMAIL_DEFAULTS, null, 2)}</pre>`);
   return error ? new Response(res.body, { status: 400, headers: res.headers }) : res;
 }
@@ -164,6 +167,7 @@ export function invalid(value, defaults, at = '') {
   for (const [k, v] of Object.entries(value)) {
     const key = at + k;
     if (!Object.hasOwn(defaults, k)) return 'unknown key ' + key;
+    if (key === 'experiments') { const e = experimentsProblem(v); if (e) return e; continue; }
     const d = defaults[k];
     if (d && typeof d === 'object') { const e = invalid(v, d, key + '.'); if (e) return e; }
     else if (typeof v !== typeof d) return `${key} must be a ${typeof d}`;
@@ -191,19 +195,31 @@ async function saveSettings(c) {
 
 async function campaigns(c) {
   const site = c.env.SITE_URL || c.url.origin;
-  const rows = await all(c.env, "SELECT m.*, (SELECT COUNT(DISTINCT visitor) FROM events e WHERE e.campaign=m.campaign) visits, (SELECT COUNT(*) FROM events e WHERE e.campaign=m.campaign AND e.name='newsletter_signup') signups FROM campaigns m ORDER BY id DESC LIMIT 200");
-  return view(c, 'Campaigns', h`<form method="post" action="/admin/campaigns" class="panel"><div class="row"><div class="field"><label for="name">Name</label><input id="name" name="name" required maxlength="40"></div>${pick('source', 'Source', SOURCES, 'facebook')}${pick('area', 'Area', areas, 'derbyshire')}${pick('audience', 'Audience', audiences, 'roofers')}${pick('magnet', 'Lead magnet', MAGNETS, 'free-briefing')}</div><p></p><button class="btn">Create tracked link</button></form>`,
-    table(['Name', 'Tracked link', 'Visitors', 'Sign-ups'], rows.map(m => [m.name, h`<input readonly aria-label="Tracked link" value="${site}${m.path}?${new URLSearchParams({ utm_source: m.source, utm_medium: m.medium || '', utm_campaign: m.campaign }).toString()}">`, m.visits, m.signups])));
+  const rows = await all(c.env, `SELECT m.*, s.value extra, (SELECT COUNT(DISTINCT visitor) FROM events e WHERE e.campaign=m.campaign) visits,
+    (SELECT COUNT(*) FROM events e WHERE e.campaign=m.campaign AND e.name='newsletter_signup') signups,
+    (SELECT COUNT(*) FROM events e WHERE e.campaign=m.campaign AND e.name='priority_signup') priority
+    FROM campaigns m LEFT JOIN settings s ON s.name='campaign:'||m.campaign ORDER BY m.id DESC LIMIT 200`);
+  const link = m => `${site}${m.path}?${new URLSearchParams({ utm_source: m.source, utm_medium: m.medium || '', utm_campaign: m.campaign, c: m.campaign })}`;
+  const field = (name, label, max) => h`<div class="field"><label for="${name}">${label}</label><input id="${name}" name="${name}" maxlength="${max}"></div>`;
+  return view(c, 'Campaigns', h`<form method="post" action="/admin/campaigns" class="panel"><div class="row"><div class="field"><label for="name">Campaign name</label><input id="name" name="name" required maxlength="40"></div>${pick('source', 'Traffic source', SOURCES, 'facebook')}${pick('area', 'Location', areas, 'derbyshire')}${pick('audience', 'Trade', audiences, 'roofers')}${pick('magnet', 'Lead magnet', MAGNETS, 'free-briefing')}</div>
+<div class="row">${field('featured', 'Featured project id (optional)', 80)}${field('headline', 'Headline variant (optional)', 120)}${field('offer', 'Offer variant (optional)', 160)}</div><p></p><button class="btn btn-primary">Create tracked link</button></form>`,
+    table(['Name', 'Tracked link', 'Headline, offer, project', 'Visitors', 'Sign-ups', 'Priority'], rows.map(m => {
+      const x = JSON.parse(m.extra || '{}');
+      return [m.name, h`<input readonly aria-label="Tracked link" value="${link(m)}">`, [x.headline, x.offer, x.featured].filter(Boolean).join(' / '), m.visits, m.signups, m.priority];
+    })));
 }
 async function createCampaign(c) {
-  const f = await form(c.req), name = String(f.name || '').trim().slice(0, 40);
+  const f = await form(c.req), text = (v, max) => String(v || '').trim().slice(0, max), name = text(f.name, 40);
   if (!name || !SOURCES.includes(f.source) || !LOCATIONS[f.area] || !AUDIENCES[f.audience] || !MAGNETS.includes(f.magnet)) throw new HttpError(400, 'Please complete every field.');
+  const extra = { headline: text(f.headline, 120), offer: text(f.offer, 160), featured: text(f.featured, 80) };
+  if (extra.featured && !await one(c.env, "SELECT 1 FROM projects WHERE id=? AND state='published' AND commercial_reuse=1", extra.featured)) throw new HttpError(400, 'The featured project must be a published record. Copy its id from the Projects preview.');
   const base = slugify(name).slice(0, 40) || 'campaign';
   let campaign = base;
   for (let i = 2; await one(c.env, 'SELECT 1 FROM campaigns WHERE campaign=?', campaign); i++) campaign = `${base}-${i}`;
   const path = `/${f.area}/${f.audience}`;
   await run(c.env, 'INSERT INTO campaigns(name,path,source,medium,campaign,created) VALUES(?,?,?,?,?,?)', name, path, f.source, f.magnet, campaign, now());
-  await audit(c, 'campaign.create', { campaign, path, source: f.source });
+  await run(c.env, 'INSERT OR REPLACE INTO settings(name,value) VALUES(?,?)', 'campaign:' + campaign, JSON.stringify(extra));
+  await audit(c, 'campaign.create', { campaign, path, source: f.source, ...extra });
   return redirect('/admin/campaigns');
 }
 
@@ -238,6 +254,9 @@ async function dashboard(c) {
     h`<h2>Funnel</h2>`, table(['Step', 'Count'], a.funnel),
     h`<h2>Visits by source</h2>`, table(['Source', 'Visitors'], a.sources.map(r => [r.label, r.n])),
     conversion('Landing conversion by page', a.landingByPath), conversion('By trade', a.landingByTrade), conversion('By area', a.landingByArea),
+    h`<h2>Experiment split (headline and other variants)</h2><p class="fine">Landing visitors by variant. A rate appears only once that arm has ${MIN_SAMPLE} visitors, and no winner is declared below that.</p>`,
+    table(['Experiment', 'Variant', 'Visitors', 'Converted', 'Rate'], a.experiments.map(r => [r.key, r.variant, r.n, r.converted, r.rate])),
+    h`<h2>Revenue by campaign</h2>`, table(['Campaign', 'Paying customers', 'Net revenue'], a.campaignRevenue.map(r => [r.label, r.customers, money(r.net)])),
     h`<h2>Subscribers</h2>`, table(['Status', 'Count'], a.subscribers.map(r => [r.label, r.n])),
     h`<h2>Monthly cohorts (by first payment)</h2>`, table(['Month', 'Customers', 'Still active', 'Retained'], a.cohorts.map(r => [r.month, r.customers, r.active, r.retained])),
     h`<h2>Searches with no results</h2>`, table(['Area', 'Trade', 'Searches'], a.zeroSearches.map(r => [r.area, r.trade, r.n])),
