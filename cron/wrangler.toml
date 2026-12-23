@@ -1,0 +1,13 @@
+# Separate Worker from the Pages site. Not deployed.
+# Set SITE_URL, then: wrangler secret put CRON_TOKEN (same value as the site's).
+name = "dlx-intel-cron"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+[vars]
+SITE_URL = "https://example.invalid"
+
+[triggers]
+# Every minute so that login links arrive promptly; batches are small (see deliver()).
+crons = ["* * * * *"]
