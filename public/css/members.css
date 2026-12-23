@@ -1,0 +1,5 @@
+.tabs form{margin-left:auto}
+.consent{display:flex;gap:var(--s2);align-items:flex-start;font-weight:400}.consent input{flex:none;margin-top:3px}
+.member-card{display:flex;flex-direction:column;gap:var(--s2)}.member-card .card{flex:1}
+.inline{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;margin-bottom:var(--s2)}
+@media print{.no-print,.tabs,.notice{display:none}.table-wrap{overflow:visible}table{break-inside:auto}tr{break-inside:avoid}}

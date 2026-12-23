@@ -1,0 +1,82 @@
+OUTREACH TEMPLATES FOR CONTRACTORS AND SUPPLIERS
+DLX Intelligence
+
+Replace the [square brackets]. Keep messages short, honest and easy to decline.
+
+BEFORE YOU SEND: MARKETING RULES (PECR AND UK GDPR)
+
+This is a short guide, not legal advice. Check current guidance at ico.org.uk.
+
+- Email and text to individuals, including sole traders and some partnerships,
+  generally needs their consent first (there is a narrow exception for your own
+  existing customers). Homeowners are individuals.
+- Email to a limited company or LLP does not need prior consent, but you must say
+  who you are and give a simple way to opt out. If you use a named person's
+  address, UK GDPR also applies.
+- Live marketing calls: screen numbers against the Telephone Preference Service
+  (TPS) and the Corporate TPS (CTPS) first. Do not use automated calls without
+  specific consent.
+- Letters are not covered by PECR, but UK GDPR applies if you use a person's
+  name. Say where you found the information.
+- If someone says stop, stop, and keep a record so you do not contact them again.
+- A planning record is not a tender or an invitation to quote. Do not suggest you
+  were asked to get in touch, or that you are connected with the council.
+
+
+1. LETTER TO THE OCCUPIER OR APPLICANT AT A SITE
+
+Dear [Sir or Madam],
+
+I run [business name], a [trade] business based in [town]. I saw from the public
+planning records that there is an application ([reference]) for [short
+description] at [address].
+
+If you have not yet chosen who will carry out the [trade] work, we would be glad
+to give you a free, no-obligation quotation. [One line about relevant
+experience.]
+
+If this is not of interest, you need do nothing. If you would rather not hear
+from us again, call or email us and we will not write again.
+
+Yours faithfully,
+[Name], [business name]
+[Address] | [Phone] | [Email] | [Company number, if a limited company]
+
+
+2. EMAIL TO A LIMITED COMPANY (DEVELOPER, ARCHITECT OR MAIN CONTRACTOR)
+
+Subject: [Trade] for [site name or road], [town]
+
+Hello [name],
+
+I noticed the [approved/submitted] proposal for [short description] at
+[location] (reference [reference]) in the public planning records.
+
+We provide [service] in [area]. If you are still pricing [trade] packages, may I
+send over our details and examples of similar work?
+
+Thank you,
+[Name], [business name], [company number]
+[Phone] | [Website]
+
+To stop emails from us, reply "no thanks".
+
+
+3. PHONE OPENING (AFTER CHECKING TPS/CTPS)
+
+"Hello, it's [name] from [business name]. I'm calling about the [description] at
+[location], which I saw in the public planning records. We do [trade] work
+locally. Is this a sensible time, and are you the right person to speak to?"
+
+If they are not interested: thank them, end the call and note it.
+
+
+4. ONE FOLLOW-UP (7 TO 14 DAYS LATER, ONLY IF THEY HAVE NOT SAID NO)
+
+Hello [name],
+
+I wrote on [date] about [project]. If it would help, I am happy to look at
+drawings and give a budget figure. If not, no reply is needed and I will not
+chase again.
+
+[Name], [business name], [phone]
