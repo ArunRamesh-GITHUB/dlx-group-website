@@ -1,1 +1,1 @@
-{ "version": 1, "include": ["/*"], "exclude": ["/css/*", "/js/*", "/vendor/*", "/downloads/*", "/favicon.svg", "/og.png"] }
+{ "version": 1, "include": ["/*"], "exclude": ["/css/*", "/js/*", "/vendor/*", "/img/*", "/fonts/*", "/downloads/*", "/favicon.svg", "/og.png"] }
