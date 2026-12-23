@@ -8,7 +8,9 @@ import { track, attribution } from '../track.js';
 import { BRAND, emailReady } from '../config.js';
 import { LOCATIONS, AUDIENCES, slugify } from '../taxonomy.js';
 import { context } from '../members/common.js';
-import { CONSENT, PRIORITY_CONSENT, OFFER, honeypot, priorityForm } from '../ui/signup.js';
+import { CONSENT, PRIORITY_CONSENT, honeypot, priorityForm, briefing, styles as formStyles } from '../ui/signup.js';
+import { sales } from '../sales.js';
+import { currentFor } from '../members/checkout.js';
 import { ingest, publishedKeys, FIELDS, BATCH } from '../ingest.js';
 import { project, publicView } from '../data.js';
 import { deliver } from '../email.js';
@@ -22,7 +24,7 @@ const select = (name, label, options, selected, blank) => h`<div class="field"><
 const areaSelect = v => select('area', 'Area (optional)', Object.entries(LOCATIONS).map(([k, l]) => [k, l.name]), v, 'Any covered area');
 const tradeSelect = v => select('trade', 'Your trade (optional)', Object.entries(AUDIENCES).map(([k, a]) => [k, a.label]), v, 'All construction work');
 const emailField = () => h`<div class="field"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" required maxlength="200"></div>`;
-const consentBox = text => h`<div class="field"><label><input type="checkbox" name="consent" value="yes" required>${text} See our <a href="/privacy">privacy notice</a>.</label></div>`;
+const consentBox = text => h`<div class="field"><label class="signup-consent"><input type="checkbox" name="consent" value="yes" required><span>${text} See our <a href="/privacy">privacy notice</a>.</span></label></div>`;
 const shell = (c, opts, title, ...body) => page(c, { title, ...opts }, h`<section class="wrap narrow section"><h1>${title}</h1>${body}</section>`);
 const area = v => LOCATIONS[v] ? v : '', trade = v => Object.hasOwn(AUDIENCES, v) ? v : '';
 // Never claim something was sent while email is not live.
@@ -39,9 +41,15 @@ async function submission(c, name, max = 5) {
 const needEmail = v => { const e = email(v); if (!e) throw new HttpError(400, 'Please enter a valid email address.'); return e; };
 const needConsent = v => { if (v !== 'yes') throw new HttpError(400, 'Please tick the consent box.'); };
 
-const freeForm = c => shell(c, { description: OFFER, path: '/free' }, 'Free opportunity briefing',
-  h`<p><strong>${OFFER}</strong></p>${emailReady(c.env) ? '' : h`<p class="notice">The briefing has not started yet. Join the list and we will send a confirmation link when it does.</p>`}<p>A sample once you confirm, then up to five selected opportunities weekly when enough matching data exists. Some weeks there may be fewer, or none.</p>
-<form method="post" action="/free" class="panel">${emailField()}${areaSelect(c.url.searchParams.get('area'))}${tradeSelect(c.url.searchParams.get('trade'))}${honeypot()}${consentBox(CONSENT)}<button class="btn btn-primary" type="submit">Join the briefing</button></form>`);
+const dashboardButton = () => h`<p><a class="btn btn-block" href="/dashboard">Open my dashboard</a></p>`;
+const isMember = c => sales(c).state === 'member';
+const freeForm = c => {
+  const b = briefing(c), q = c.url.searchParams, opts = { description: b.offer, path: '/free' };
+  if (isMember(c)) return shell(c, opts, 'You are a Pro member', formStyles, dashboardButton());
+  return shell(c, opts, 'Free opportunity briefing', formStyles,
+    h`<p>${b.offer} ${b.note}</p>
+<form method="post" action="/free" class="panel signup">${emailField()}${areaSelect(q.get('area'))}${tradeSelect(q.get('trade'))}${honeypot()}${consentBox(b.consent)}<button class="btn btn-primary btn-block" type="submit">Join the briefing</button></form>`);
+};
 
 async function subscribe(c) {
   const f = await submission(c, 'free'); if (!f) return inbox(c);
@@ -49,7 +57,7 @@ async function subscribe(c) {
   const at = now(), prefs = { area: area(f.area), trade: trade(f.trade) }, a = attribution(c);
   // A confirmed subscriber is left untouched until the new link is clicked. Bounced and complained addresses stay marked.
   await run(c.env, `INSERT INTO subscribers(email,status,prefs,consent_text,consent_at,source,created) VALUES(?,'pending',?,?,?,?,?)
-    ON CONFLICT(email) DO UPDATE SET status=CASE WHEN subscribers.status='unsubscribed' THEN 'pending' ELSE subscribers.status END,prefs=excluded.prefs,consent_text=excluded.consent_text,consent_at=excluded.consent_at WHERE subscribers.status<>'confirmed'`, to, JSON.stringify(prefs), CONSENT, at, a.source, at);
+    ON CONFLICT(email) DO UPDATE SET status=CASE WHEN subscribers.status='unsubscribed' THEN 'pending' ELSE subscribers.status END,prefs=excluded.prefs,consent_text=excluded.consent_text,consent_at=excluded.consent_at WHERE subscribers.status<>'confirmed'`, to, JSON.stringify(prefs), briefing(c).consent, at, a.source, at);
   // The emailed link is signed again when the message is sent, so a held confirmation cannot arrive expired.
   const data = { area: prefs.area, trade: prefs.trade, at };
   if (c.env.APP_SECRET) data.link = await signedLink(c.env, '/free/confirm', 'confirm', to, { ...data, x: String(Date.now() + 7 * 864e5) });
@@ -77,8 +85,9 @@ async function confirm(c) {
   const off = await one(c.env, "SELECT at FROM suppressions WHERE email=? AND reason='unsubscribe'", q.e);
   if (off && off.at >= q.at) return badLink(c);
   await run(c.env, "DELETE FROM suppressions WHERE email=? AND reason='unsubscribe'", q.e);
+  const agreed = (await one(c.env, 'SELECT consent_text FROM subscribers WHERE email=?', q.e))?.consent_text || CONSENT;
   await run(c.env, `INSERT INTO subscribers(email,status,prefs,consent_text,consent_at,confirmed_at,created) VALUES(?,'confirmed',?,?,?,?,?)
-    ON CONFLICT(email) DO UPDATE SET status='confirmed',prefs=excluded.prefs,consent_text=excluded.consent_text,consent_at=excluded.consent_at,confirmed_at=excluded.confirmed_at`, q.e, JSON.stringify({ area: q.area, trade: q.trade }), CONSENT, q.at, now(), now());
+    ON CONFLICT(email) DO UPDATE SET status='confirmed',prefs=excluded.prefs,consent_text=excluded.consent_text,consent_at=excluded.consent_at,confirmed_at=excluded.confirmed_at`, q.e, JSON.stringify({ area: q.area, trade: q.trade }), agreed, q.at, now(), now());
   const first = !await one(c.env, 'SELECT 1 FROM outbox WHERE dedupe=?', `seq:sample:${q.e}`);
   await startSequence(c.env, q.e);
   c.ctx.waitUntil?.(deliver(c.env, { limit: 1 }));
@@ -129,8 +138,8 @@ async function corrections(c) {
 const placeText = v => String(v || '').replace(/[<>\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
 const coverage = c => {
   const q = c.url.searchParams;
-  return shell(c, { path: '/coverage' }, 'Tell me about new coverage', h`<p>Tell us where you work. It shows us which areas to add next.</p>
-<form method="post" action="/coverage" class="panel">${emailField()}<div class="field"><label for="place">Town or postcode district</label><input id="place" name="place" maxlength="80" value="${q.get('place') || q.get('where') || ''}"></div>${areaSelect(q.get('area'))}${tradeSelect(q.get('trade'))}${honeypot()}${consentBox(COVERAGE_CONSENT)}<button class="btn btn-primary">Notify me</button></form>
+  return shell(c, { path: '/coverage' }, 'Tell me about new coverage', formStyles, isMember(c) ? dashboardButton() : '', h`<p>Tell us where you work. It is free and shows us which areas to add next.</p>
+<form method="post" action="/coverage" class="panel signup">${emailField()}<div class="field"><label for="place">Town or postcode district</label><input id="place" name="place" maxlength="80" value="${q.get('place') || q.get('where') || ''}"></div>${areaSelect(q.get('area'))}${tradeSelect(q.get('trade'))}${honeypot()}${consentBox(COVERAGE_CONSENT)}<button class="btn btn-primary btn-block">Notify me</button></form>
 <p class="fine">You can also email <a href="mailto:${BRAND.email}">${BRAND.email}</a>.</p>`);
 };
 // One open row per address and key, so repeat submissions do not pile up.
@@ -150,7 +159,14 @@ async function sendCoverage(c) {
 }
 
 // Priority access is its own list: it gives no permission for the briefing or any other marketing.
-const priorityPage = c => shell(c, { path: '/priority', description: 'Register interest in DLX Intelligence Pro.' }, 'Priority access', priorityForm(c, context(c.url.searchParams)));
+async function priorityPage(c) {
+  const ctx = context(c.url.searchParams), s = sales(c, { current: await currentFor(c, ctx), ...ctx });
+  const opts = { path: '/priority', description: 'Register interest in DLX Intelligence Pro.' }, go = h`<p><a class="btn btn-block" href="${s.href}">${s.cta}</a></p>`;
+  if (s.state === 'member') return shell(c, opts, 'You are a Pro member', formStyles, go);
+  if (s.state === 'unsupported') return shell(c, opts, 'Not enough coverage yet', formStyles, h`<p>${s.note}</p>`, go);
+  if (s.state === 'live') return shell(c, opts, 'Membership is open', formStyles, h`<p>${s.note}</p>`, go);
+  return shell(c, opts, 'Priority access', h`<p>${s.note}</p>`, priorityForm(c, ctx));
+}
 async function priority(c) {
   const done = () => message(c, "You're on the priority list", `We will email you when membership opens, and for nothing else. ${emailReady(c.env) ? '' : 'We cannot send email yet, so nothing will arrive for now. '}Questions: ${BRAND.email}.`);
   const f = await submission(c, 'priority'); if (!f) return done();

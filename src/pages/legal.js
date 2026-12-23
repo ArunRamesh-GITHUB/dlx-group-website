@@ -13,7 +13,7 @@ const privacy = doc('Privacy policy', () => h`
 <tr><td>Email address, search preferences, saved items and notes</td><td>To provide your account</td><td>Contract</td></tr>
 <tr><td>Subscription status and payment references (card details are held by Stripe, not us)</td><td>Billing, refunds, accounting</td><td>Contract and legal obligation</td></tr>
 <tr><td>Newsletter email, area, trade and consent record</td><td>To send the briefing you asked for</td><td>Consent</td></tr>
-<tr><td>Cookieless usage statistics (a daily-changing identifier, page, campaign tag)</td><td>To improve the service</td><td>Legitimate interests; you can object on the <a href="/cookies">cookies page</a></td></tr>
+<tr><td>Cookieless usage statistics (a daily-changing identifier, page, campaign tag, button clicked, mobile or desktop)</td><td>To improve the service</td><td>Legitimate interests; you can object on the <a href="/cookies">cookies page</a></td></tr>
 <tr><td>Enquiries and correction requests</td><td>To respond</td><td>Legitimate interests or legal obligation</td></tr></tbody></table></div>
 <h2>Planning records</h2><p>We publish information from public planning records under open licences. Addresses can relate to individuals. We remove records whose description appears to name a person, show only street level to non-subscribers, and do not collect applicant names or contact details. To object or ask for removal, use the <a href="/corrections">correction and removal form</a>.</p>
 <h2>Who processes data for us</h2><p>Cloudflare (hosting and database), Stripe (payments) and our email delivery provider. Some process data outside the UK under recognised safeguards.</p>

@@ -7,8 +7,12 @@ export const visitorId = async c => (await sha256([clientIp(c.req), c.req.header
 
 const text = v => typeof v === 'string' && !!v.trim() && v.length <= 200;
 export const HERO_IMAGES = ['extension', 'roof', 'newbuild', 'conversion', 'site', 'street'];
+const oneOf = (...values) => v => values.includes(v);
+// The landing page's conversion tests. The first value of each is its default.
+export const LANDING_TESTS = { primary: ['purchase', 'preview'], headline: ['inbox', 'before', 'weekly'], sticky: ['on', 'off'], proof: ['project', 'map'] };
 export const EXPERIMENT_KEYS = {
-  headline: text, cta: text, offer: text, newsletterPlacement: text,
+  ...Object.fromEntries(Object.entries(LANDING_TESTS).map(([k, values]) => [k, oneOf(...values)])),
+  cta: text, offer: text, newsletterPlacement: text,
   finder: v => v === 'guided' || v === 'single',
   samples: v => Number.isInteger(v) && v >= 1 && v <= 12,
   heroImage: v => HERO_IMAGES.includes(v)

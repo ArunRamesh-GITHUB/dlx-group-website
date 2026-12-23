@@ -12,7 +12,8 @@ export const DEFAULTS = {
   subheadline: 'Discover new developments and planning approvals that could require your services.',
   cta: 'Find opportunities',
   // {key:{enabled,variants:[{id,value,weight}]}}; see experiments.js. Only one can be enabled.
-  experiments: {}
+  experiments: Object.fromEntries(Object.entries({ primary: ['purchase', 'preview'], headline: ['inbox', 'before', 'weekly'], sticky: ['on', 'off'], proof: ['project', 'map'] })
+    .map(([key, ids]) => [key, { enabled: false, variants: ids.map(id => ({ id, value: id, weight: 1 })) }]))
 };
 export const BRAND = {
   name: 'DLX Intelligence', email: 'support@dlxsolutions.co.uk',

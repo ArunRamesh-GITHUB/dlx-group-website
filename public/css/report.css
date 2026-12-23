@@ -1,0 +1,22 @@
+/* Weekly shortlist: landing preview and /report pages. Phone first, down to 320px. */
+.rp-page{max-width:640px;margin:0 auto;padding:24px 14px 40px}.rp-page h1{font-size:clamp(1.8rem,8vw,2.6rem)}
+.report{background:#fff;color:#101114;border:2px solid #101114;border-radius:16px;overflow:hidden;text-align:left;margin-bottom:16px}
+.report p{margin:0;color:#101114}
+.rp-head{background:#101114;padding:12px 14px}.report .rp-head p{color:#fff}.report .rp-head .rp-kicker{color:#ffd600;font-size:.76rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+.rp-list{list-style:none;margin:0;padding:0}
+.report .rp-row{display:flex;gap:10px;margin:0;padding:14px;border-top:1px solid #e3e5ea;color:#101114}.rp-row:first-child{border-top:0}
+.rp-rank{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#ff5c00;font-weight:800}
+.rp-body{flex:1;min-width:0;overflow-wrap:anywhere}
+.rp-body h3{font-size:1.05rem;line-height:1.25;margin:2px 0 4px}.rp-body h3 a{color:#101114}
+.report .rp-place{color:#565b66;font-size:.88rem}
+.rp-body .rp-tags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.rp-tag{border:1px solid #c9ccd3;border-radius:99px;padding:1px 9px;font-size:.76rem;font-weight:700}
+.rp-direct{background:#101114;border-color:#101114;color:#fff}.rp-possible,.rp-uncertain{border-style:dashed}
+.report .rp-marker{display:inline-block;background:#ffd600;border-radius:4px;padding:0 6px;font-size:.76rem;font-weight:700}
+.rp-body ul{margin:0 0 8px;padding-left:18px;font-size:.9rem}.rp-body ul li{color:#101114}
+.report .rp-label{margin-top:8px;font-size:.82rem;font-weight:700}
+.rp-body .rp-next{font-size:.9rem;margin-top:8px}
+.report .rp-empty{padding:14px}
+.report .rp-more{border-top:1px solid #e3e5ea}.rp-more a{display:block;min-height:48px;padding:12px 14px;text-align:center;font-weight:700;color:#101114}
+.rp-cta{margin:20px 0}.rp-cta .btn{white-space:normal}.rp-cta .fine{margin-top:8px}
+.rp-pdf a{display:inline-block;padding:10px 0;font-weight:700}

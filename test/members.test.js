@@ -7,6 +7,7 @@ import { ingest } from '../src/ingest.js';
 import { reconcile, accountId } from '../src/stripe.js';
 import { csvCell } from '../src/members/dashboard.js';
 import { safeNext } from '../src/members/auth.js';
+import { templates } from '../src/email.js';
 
 const nowS = () => Math.floor(Date.now() / 1000), DAY = 86400;
 
@@ -43,7 +44,8 @@ function stripe() {
 }
 const setup = async (extra = {}) => {
   const s = stripe(), env = makeEnv({ fetch: s.fetch, STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_PRICE_ID: 'price_test', STRIPE_WEBHOOK_SECRET: 'whsec_test', CRON_TOKEN: 'cron-token', ...extra });
-  await seed(env, 5);
+  // Above the 10-record minimum, so the searched area may be sold.
+  await seed(env, 12);
   return { s, env };
 };
 let events = 0;
@@ -114,8 +116,10 @@ test('the success URL alone grants nothing; verified payment signs in the paying
   assert.equal(user.id, await accountId((await one(env, 'SELECT id FROM checkouts')).id));
   assert.equal(JSON.parse(user.prefs).trade, 'roofers');
   assert.match((await who.get('/dashboard')).text, /DEMO new dwelling/);
-  assert.equal((await who.get('/checkout')).location, '/account/billing');
-  assert.equal((await start(who)).r.location, '/account/billing');
+  for (const again of [await who.get('/checkout'), (await start(who)).r]) {
+    assert.match(again.text, /Open my dashboard/); assert.doesNotMatch(again.text, /Subscribe|£9\.99/);
+  }
+  assert.equal(s.calls.filter(x => x.method === 'POST' && x.path === 'checkout/sessions').length, 1);
   assert.equal(await count(env, 'outbox', "template='welcome'"), 1);
   assert.equal(await count(env, 'events', "name='membership_activated'"), 1);
 });
@@ -333,17 +337,17 @@ test('dashboard shows status changes and counts a return visit', async () => {
 test('CSV export: allowance, history, attribution and formula safety', async () => {
   const { s, env } = await setup();
   await ingest(env, { records: [demo(9, { title: '=HYPERLINK("http://evil.test")' })] });
-  await run(env, "INSERT INTO settings VALUES('config',?)", '{"exportRowsPerMonth":8}');
+  await run(env, "INSERT INTO settings VALUES('config',?)", '{"exportRowsPerMonth":16}');
   const m = await member(env, s, 'csv@example.test');
   const one_ = await m.who.post('/dashboard/reports/export', {});
   assert.equal(one_.status, 200); assert.match(one_.headers.get('Content-Type'), /text\/csv/);
   assert.match(one_.text, /"attribution"/); assert.match(one_.text, /"DEMO attribution"/); assert.match(one_.text, /"'=HYPERLINK\(""/);
-  assert.equal(one_.text.trim().split('\r\n').length, 7);
+  assert.equal(one_.text.trim().split('\r\n').length, 13);
   const two = await m.who.post('/dashboard/reports/export', {});
-  assert.equal(two.text.trim().split('\r\n').length, 3);
+  assert.equal(two.text.trim().split('\r\n').length, 5);
   assert.equal((await m.who.post('/dashboard/reports/export', {})).status, 429);
-  assert.equal((await one(env, 'SELECT SUM(rows) n FROM exports')).n, 8);
-  assert.match((await m.who.get('/dashboard/reports')).text, /0 of 8 rows left/);
+  assert.equal((await one(env, 'SELECT SUM(rows) n FROM exports')).n, 16);
+  assert.match((await m.who.get('/dashboard/reports')).text, /0 of 16 rows left/);
   for (const v of ['=1', '+1', '-1', '@a', '\tx', '  =1']) assert.ok(csvCell(v).startsWith('"\''), v);
   assert.equal(csvCell(-1.5), '"-1.5"');
 });
@@ -377,4 +381,70 @@ test('six-monthly reminder is queued once per period', async () => {
   assert.equal(await count(env, 'outbox', "template='renewal-reminder'"), 1);
   const data = JSON.parse((await one(env, "SELECT data FROM outbox WHERE template='renewal-reminder'")).data);
   assert.ok(data.link && data.date); assert.equal(data.price, '£9.99 per month');
+});
+
+const sessions = s => s.calls.filter(x => x.method === 'POST' && x.path === 'checkout/sessions');
+
+test('declined, cancelled and unfinished checkouts grant nothing and can simply be retried', async () => {
+  const { s, env } = await setup(), who = client(env), first = await start(who);
+  // A declined card leaves the Stripe page open and unpaid.
+  assert.match((await who.get('/checkout/success?session_id=' + first.id)).text, /not been paid/);
+  const back = await who.get('/checkout/cancel?area=nottingham&trade=roofers');
+  assert.match(back.text, /not been charged/);
+  // Abandoned part way: starting again makes a new session, and the old one expires quietly.
+  const second = await start(who);
+  assert.notEqual(second.id, first.id);
+  s.sessions[first.id].status = 'expired';
+  await reconcile(env, { staleHours: 0 }); await reconcile(env, { staleHours: 0 });
+  assert.equal(await count(env, 'checkouts', "status='expired'"), 1);
+  for (const table of ['users', 'subscriptions', 'outbox']) assert.equal(await count(env, table), 0, table);
+});
+
+test('trade, area and campaign reach Stripe metadata and the dashboard, with no step before payment', async () => {
+  const { s, env } = await setup(), who = client(env);
+  const page = await who.get('/checkout?area=nottingham&trade=roofers&utm_source=tiktok&utm_campaign=roof-test');
+  assert.doesNotMatch(page.text, /type="(password|email)"/);
+  const action = /action="(\/checkout[^"]*)"/.exec(page.text)[1].replaceAll('&amp;', '&');
+  const r = await who.post(action, { consent_immediate: 'yes', area: 'nottingham', trade: 'roofers' });
+  assert.equal(r.status, 303);
+  const sent = sessions(s).at(-1).body;
+  for (const prefix of ['metadata', 'subscription_data[metadata]']) {
+    assert.equal(sent[prefix + '[area]'], 'nottingham'); assert.equal(sent[prefix + '[trade]'], 'roofers'); assert.equal(sent[prefix + '[campaign]'], 'roof-test');
+  }
+  assert.equal(sent.locale, 'en-GB'); assert.ok(!Object.keys(sent).some(k => k.startsWith('payment_method_types')));
+  s.pay(r.location.split('/').pop(), 'ad@example.test');
+  await who.get('/checkout/success?session_id=' + r.location.split('/').pop());
+  assert.deepEqual(JSON.parse((await one(env, 'SELECT prefs FROM users')).prefs), { area: 'nottingham', trade: 'roofers' });
+});
+
+test('paid before the webhook arrives: the success page fulfils, and the late webhook changes nothing', async () => {
+  const { s, env } = await setup(), who = client(env), { id } = await start(who);
+  const session = s.pay(id, 'quick@example.test');
+  assert.equal((await who.get('/checkout/success?session_id=' + id)).location, '/dashboard?welcome=1');
+  assert.equal((await who.get('/checkout/success?session_id=' + id)).location, '/dashboard?welcome=1');
+  await hook(env, 'checkout.session.completed', session);
+  assert.equal(await count(env, 'subscriptions'), 1);
+  assert.equal(await count(env, 'outbox', "template='welcome'"), 1);
+});
+
+test('a failed delayed payment says so, and the email leads back to the same checkout', async () => {
+  const { s, env } = await setup(), who = client(env), { id } = await start(who);
+  const session = s.pay(id, 'bounced@example.test', 'unpaid');
+  await hook(env, 'checkout.session.async_payment_failed', session);
+  const page = await who.get('/checkout/success?session_id=' + id);
+  assert.match(page.text, /did not go through/); assert.doesNotMatch(page.text, /still processing/);
+  assert.match(page.text, /href="\/checkout\?area=nottingham&amp;trade=roofers"/);
+  const data = JSON.parse((await one(env, "SELECT data FROM outbox WHERE template='payment-failed'")).data);
+  assert.equal(data.link, SITE + '/checkout?area=nottingham&trade=roofers');
+  assert.match((await templates['payment-failed'](data)).text, /not been charged/);
+});
+
+test('a member with an unpaid subscription is sent to billing, not charged a second time', async () => {
+  const { s, env } = await setup(), m = await member(env, s, 'owes@example.test');
+  for (const status of ['past_due', 'unpaid', 'paused']) {
+    await run(env, "UPDATE subscriptions SET status=?,period_end='2000-01-01'", status);
+    assert.equal((await m.who.get('/checkout')).location, '/account/billing', status);
+    assert.equal((await start(m.who)).r.location, '/account/billing', status);
+  }
+  assert.equal(sessions(s).length, 1);
 });

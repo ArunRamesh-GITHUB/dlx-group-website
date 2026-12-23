@@ -4,5 +4,6 @@ import * as growth from './pages/growth.js';
 import * as admin from './pages/admin.js';
 import * as legal from './pages/legal.js';
 import * as landing from './pages/landing.js';
+import * as report from './report/routes.js';
 import * as pub from './pages/public.js';
-export const modules = [members, growth, admin, legal, landing, pub];
+export const modules = [members, growth, admin, legal, landing, report, pub];

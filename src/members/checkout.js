@@ -6,60 +6,77 @@ import { price, BRAND } from '../config.js';
 import { startSession, isAdmin } from '../session.js';
 import { track, attribution } from '../track.js';
 import { LOCATIONS, AUDIENCES } from '../taxonomy.js';
+import { search } from '../data.js';
+import { sales } from '../sales.js';
 import { api, fulfil, handleEvent, reconcile, stripeReady, siteUrl, verifySignature } from '../stripe.js';
-import { context, query, hidden, view, browserAdvice } from './common.js';
+import { context, query, hidden, view, styles } from './common.js';
 import { sendLoginLink } from './auth.js';
 import { priorityForm } from '../ui/signup.js';
 
 const CONSENT = 'Start my access now. For digital content, I understand I lose my 14-day right to cancel once access begins. For services, I will pay for the days used if I cancel.';
 const open = c => c.cfg.checkoutEnabled && stripeReady(c.env);
-const notOpen = c => view(c, 'Membership is not open yet', h`<h1>Membership is not open yet</h1><p>We are not taking payments at the moment. Search is free in the meantime.</p>
-<div class="panel"><h2>${c.cfg.plan.name}</h2><p class="price">${price(c.cfg)} <small>per ${c.cfg.plan.interval}</small></p>
-<ul class="ticks"><li>Every record in the covered area, with address, reference and source link where available</li><li>Map, filters and saved searches</li><li>Weekly alerts for your area and trade</li><li>Watchlist, notes and CSV export (up to ${c.cfg.exportRowsPerMonth} rows a month)</li></ul>
-<p class="fine">A subscription that renews until you cancel. Not VAT registered, so no VAT is added. A planning record is not a confirmed contract, tender or start date.</p></div>
-${priorityForm(c, context(c.url.searchParams))}<p><a href="/free">Get the free briefing</a> or <a href="/opportunities">search opportunities</a>.</p>`, { narrow: true, focused: true });
+const screen = (c, title, body, opts) => view(c, title, h`<div class="checkout"><h1>${title}</h1>${body}</div>`, { narrow: true, focused: true, styles: [...styles, '/css/signup.css'], ...opts });
+// Social apps' built-in browsers can lose the session or hide wallet buttons.
+const appHint = c => /FBAN|FBAV|FB_IAB|Instagram|TikTok|musical_ly|BytedanceWebview/i.test(c.req.headers.get('User-Agent') || '')
+  ? h`<p class="fine app-hint"><strong>Open in your browser</strong> (use this app's menu) if payment or sign-in does not work here.</p>` : '';
+
+// Current records for the visitor's search, counted the same way as the landing pages. No choice, no coverage test.
+export const currentFor = async (c, { area, trade }) => area || trade ? (await search(c.env, { area, trades: AUDIENCES[trade]?.trades, limit: 1 })).total : Infinity;
+
+const memberScreen = c => screen(c, 'You are a Pro member', h`<p><a class="btn btn-block" href="/dashboard">Open my dashboard</a></p><p class="fine"><a href="/account/billing">Billing</a></p>`);
+const notOpen = (c, ctx) => screen(c, 'Membership is not open yet', h`<p>No payment is taken. Pro will be ${price(c.cfg)} a ${c.cfg.plan.interval}.</p>${priorityForm(c, ctx)}`);
+
+// Answers every case in which nothing may be sold. Returns null when a real checkout can start.
+async function instead(c, ctx) {
+  const current = await currentFor(c, ctx), s = sales(c, { current, ...ctx });
+  if (s.state === 'member' || c.member) return memberScreen(c);
+  // An unpaid subscription is fixed in billing. A second one would charge twice.
+  if (c.user && await one(c.env, "SELECT 1 FROM subscriptions WHERE user_id=? AND status IN ('past_due','unpaid','paused')", c.user.id)) return redirect('/account/billing');
+  if (s.state === 'live' && !stripeReady(c.env)) return screen(c, 'Sandbox checkout is not connected on this preview', h`<p>Nothing can be bought or charged here.</p>`);
+  // A preview override changes what is shown, never what can be bought.
+  if (s.state === 'unsupported' || current < c.cfg.minCurrentForSale) {
+    const q = query({ area: ctx.area, trade: ctx.trade });
+    return screen(c, 'Not enough coverage yet', h`<p>We will not charge for an area we do not cover well enough.</p><p><a class="btn btn-block" href="/coverage${q ? '?' + q : ''}">Tell me when it’s ready</a></p>`);
+  }
+  return s.state === 'live' && open(c) ? null : notOpen(c, ctx);
+}
 
 function summary(c, ctx, error) {
   const chosen = [ctx.trade && AUDIENCES[ctx.trade].label, ctx.area && LOCATIONS[ctx.area].name, ctx.outcode && `${ctx.radius || c.cfg.radiusMiles} miles of ${ctx.outcode}`].filter(Boolean).join(', ');
-  const address = c.env.BUSINESS_ADDRESS || c.cfg.businessAddress;
-  return view(c, 'Confirm your membership', h`<h1>Confirm your membership</h1>${browserAdvice(c)}
-${error ? h`<p class="notice notice-error" role="alert">${error}</p>` : ''}
-<div class="panel"><h2>${c.cfg.plan.name}</h2><p class="price">${price(c.cfg)} <small>per ${c.cfg.plan.interval}</small></p>
-<dl class="facts">
-<dt>What you get</dt><dd>Online access for one user to planning and development records for the covered East Midlands areas, saved projects, alerts, reports and CSV export (up to ${c.cfg.exportRowsPerMonth} rows a month)</dd>
-<dt>Price</dt><dd>${price(c.cfg)} today, then ${price(c.cfg)} every ${c.cfg.plan.interval}. No other charges. Not VAT registered, so no VAT is added</dd>
-<dt>Length</dt><dd>A subscription that renews automatically until you cancel. No minimum term. We send a reminder every six months</dd>
-<dt>How to cancel</dt><dd>Online at any time from your <a href="/account/billing">billing page</a>, or by emailing ${BRAND.email}. No notice period: access continues to the end of the paid period and you are not charged again</dd>
-<dt>14-day cooling-off</dt><dd>If you are a consumer you may cancel within 14 days of joining, from the billing page or by email. Because access starts immediately, this affects your refund as described in the box below</dd>
-<dt>Who you are buying from</dt><dd>${BRAND.legal}${address ? h` Address: ${address}.` : ''}</dd>
-<dt>Contact and complaints</dt><dd>${BRAND.email}</dd>
-</dl>
-<p>No account is needed first: your email address at payment becomes your login.</p>
-${chosen ? h`<p>Your dashboard will start with: <strong>${chosen}</strong>. You can change this at any time.</p>` : ''}
-<p>Full details: <a href="/refund-policy">refund and cancellation policy</a> and <a href="/terms">terms</a>. A planning record is not a confirmed contract, tender or start date.</p></div>
-<form method="post" action="/checkout">${hidden(ctx)}<div class="field"><label class="consent"><input type="checkbox" name="consent_immediate" value="yes" required> <span>${CONSENT}</span></label></div>
-<button class="btn btn-block">Subscribe and pay ${price(c.cfg)} per ${c.cfg.plan.interval}</button></form><p class="fine">Payment is handled by Stripe. We never see your card details.</p>`, { narrow: true, focused: true, status: error ? 400 : 200 });
+  const address = c.env.BUSINESS_ADDRESS || c.cfg.businessAddress, each = c.cfg.plan.interval;
+  // The form carries the campaign, so it survives even when no campaign cookie was set.
+  const utm = new URLSearchParams(Object.entries(attribution(c)).filter(([, v]) => v).map(([k, v]) => ['utm_' + k, v])).toString();
+  return screen(c, 'Get full access', h`${appHint(c)}${error ? h`<p class="notice notice-error" role="alert">${error}</p>` : ''}
+<p><strong>${c.cfg.plan.name}</strong>: local planning projects, alerts and CSV export${chosen ? h`, set up for <strong>${chosen}</strong>` : ''}.</p>
+<p class="price">${price(c.cfg)} <small>per ${each}</small></p>
+<p>${price(c.cfg)} today, then every ${each} until you cancel. Cancel online anytime. 14-day cooling-off for consumers. Not VAT registered. <a href="/refund-policy">Refunds</a> and <a href="/terms">terms</a>.</p>
+<form method="post" action="/checkout${utm ? '?' + utm : ''}">${hidden(ctx)}<div class="field"><label class="consent"><input type="checkbox" name="consent_immediate" value="yes" required> <span>${CONSENT}</span></label></div>
+<button class="btn btn-primary btn-block">Subscribe and pay ${price(c.cfg)} per ${each}</button></form>
+<p class="fine">Secure payment by Stripe. No account needed first: your payment email is your login.</p>
+<details class="fine"><summary>Seller and full details</summary><p>Online access for one user to records for the covered East Midlands areas, with saved projects, alerts, reports and CSV export (up to ${c.cfg.exportRowsPerMonth} rows a month). No minimum term; we send a reminder every six months. Cancel from your <a href="/account/billing">billing page</a> or by email: access continues to the end of the paid period. A planning record is not a confirmed contract, tender or start date.</p>
+<p>${BRAND.legal}${address ? h` Address: ${address}.` : ''} Contact and complaints: ${BRAND.email}</p></details>`, { status: error ? 400 : 200 });
 }
 
 async function showCheckout(c) {
   await track(c, 'cta_click', { trade: c.url.searchParams.get('trade'), area: c.url.searchParams.get('area') });
-  if (c.member) return redirect('/account/billing');
-  if (!open(c)) return notOpen(c);
-  return summary(c, context(c.url.searchParams));
+  const ctx = context(c.url.searchParams);
+  return await instead(c, ctx) || summary(c, ctx);
 }
 
 async function createCheckout(c) {
   await rateLimit(c.env, c.req, 'checkout', 10, 600);
-  if (c.member) return redirect('/account/billing');
-  if (!open(c)) return notOpen(c);
-  const input = await form(c.req), ctx = context(input);
+  const input = await form(c.req), ctx = context(input), other = await instead(c, ctx);
+  if (other) return other;
   if (!input.consent_immediate) return summary(c, ctx, 'Please tick the box to ask for immediate access before paying.');
   const id = token(16), nonce = token(), site = siteUrl(c.env);
   const stored = { ...ctx, consent_immediate_at: now(), consent_text: CONSENT, price_pence: c.cfg.plan.pricePence, attribution: attribution(c), ...(c.user && { user_id: c.user.id }) };
   await run(c.env, 'INSERT INTO checkouts(id,nonce_hash,context,created) VALUES(?,?,?,?)', id, await sha256(nonce), JSON.stringify(stored), now());
   const previous = c.user && await one(c.env, 'SELECT customer_id FROM subscriptions WHERE user_id=? ORDER BY updated DESC LIMIT 1', c.user.id);
+  // payment_method_types is deliberately omitted: cards, Apple Pay, Google Pay and Link follow the Stripe Dashboard settings.
+  const tags = Object.entries({ area: ctx.area, trade: ctx.trade, campaign: stored.attribution.campaign }).filter(([, v]) => v);
   const params = {
-    mode: 'subscription', 'line_items[0][price]': c.env.STRIPE_PRICE_ID, 'line_items[0][quantity]': '1',
+    ...Object.fromEntries(tags.flatMap(([k, v]) => [[`metadata[${k}]`, v], [`subscription_data[metadata][${k}]`, v]])),
+    locale: 'en-GB', mode: 'subscription', 'line_items[0][price]': c.env.STRIPE_PRICE_ID, 'line_items[0][quantity]': '1',
     success_url: site + '/checkout/success?session_id={CHECKOUT_SESSION_ID}', cancel_url: site + '/checkout/cancel?' + query(ctx),
     client_reference_id: id, 'metadata[checkout_id]': id, 'subscription_data[metadata][checkout_id]': id,
     ...(previous ? { customer: previous.customer_id } : c.user ? { customer_email: c.user.email } : {})
@@ -73,7 +90,7 @@ async function createCheckout(c) {
   return redirect(session.url, { 'Set-Cookie': setCookie(c.env, 'dlx_co_' + id.slice(0, 8), nonce, 86400) });
 }
 
-const notice = (c, title, ...paragraphs) => view(c, title, h`<h1>${title}</h1>${browserAdvice(c)}${paragraphs}`, { narrow: true, focused: true });
+const notice = (c, title, ...paragraphs) => screen(c, title, h`${appHint(c)}${paragraphs}`);
 const unconfirmed = c => notice(c, 'We cannot confirm your payment yet', h`<p>If you have paid, your membership will still be set up and we will email you. You can also refresh this page in a moment.</p>`, h`<p><a class="btn" href="/login">Log in</a> <a class="btn btn-ghost" href="/contact">Contact us</a></p>`);
 
 async function success(c) {
@@ -84,8 +101,10 @@ async function success(c) {
   let result;
   try { result = await fulfil(c.env, await api(c.env, 'GET', 'checkout/sessions/' + encodeURIComponent(sid))); }
   catch (e) { console.error(e.message); return unconfirmed(c); }
+  if (result?.pending && result.row.status === 'failed') return notice(c, 'Your payment did not go through', h`<p>You have not been charged and membership has not started.</p>`, h`<p><a class="btn" href="/checkout?${query(JSON.parse(row.context))}">Try again</a></p>`);
   if (result?.pending) return notice(c, 'Your payment is still processing', h`<p>Some payment methods take a few days to clear. We will email you as soon as it does; there is no need to pay again.</p>`);
-  if (!result?.user) return notice(c, 'Checkout not completed', h`<p>This checkout has not been paid.</p><p><a class="btn" href="/checkout?${query(JSON.parse(row.context))}">Return to checkout</a></p>`);
+  if (!result) return unconfirmed(c);
+  if (!result.user) return notice(c, 'Checkout not completed', h`<p>This checkout has not been paid.</p><p><a class="btn" href="/checkout?${query(JSON.parse(row.context))}">Return to checkout</a></p>`);
   const { user, isNew } = result;
   if (c.user?.id === user.id) return redirect('/dashboard?welcome=1');
   // Automatic sign-in needs all of: the same browser, first use, and an account this payment created.

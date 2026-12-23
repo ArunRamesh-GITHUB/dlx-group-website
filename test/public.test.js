@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeEnv, seed, demo, client, SITE } from './helpers.js';
 import { ingest } from '../src/ingest.js';
+import { examples } from '../src/relevance.js';
 import { search, milesBetween, outcodeOf } from '../src/data.js';
 import { one, run } from '../src/db.js';
 
@@ -24,14 +25,34 @@ test('search shows the real count and only three free samples', async () => {
   const env = makeEnv(); await seed(env, 12);
   const res = await client(env).get('/opportunities?trade=roofers');
   assert.match(res.text, /12 projects found/);
-  assert.equal(res.text.match(/class="pcard"/g).length, 3);
+  assert.equal(res.text.match(/ data-example/g).length, 3);
+  assert.equal(res.text.match(/class="pcard pfeature"/g).length, 1);
   assert.match(res.text, /Unlock the remaining 9 projects/);
+  assert.equal(res.text.match(/class="stickybar" data-sticky/g).length, 1);
+  assert.equal(res.text.match(/action="\/free"/g).length, 1);
+  assert.doesNotMatch(res.text, /action="\/priority"/);
+  assert.match(res.text, /Not on sale yet/);
+  assert.doesNotMatch(res.text, /Recurring|Renews monthly/);
+});
+
+test('free examples prefer records that name the trade and differ between trades', async () => {
+  const env = makeEnv();
+  const say = (n, public_summary, o = {}) => demo(n, { public_summary, address: n + ' Invented Lane', location_label: `Invented Lane ${n}, Nottingham`, ...o });
+  await ingest(env, { records: [
+    say(1, 'Construction of 20 dwellings'), say(2, 'Rear dormer and replacement roof', { kind: 'householder' }), say(3, 'Installation of 12 solar panels', { kind: 'other', trades: [{ trade: 'Solar installation', basis: 'mentioned' }, { trade: 'Roofing', basis: 'derived' }] }),
+    say(4, 'Loft conversion with rooflights', { kind: 'householder', status: 'refused' })] });
+  const roof = await examples(env, { trade: 'roofers' });
+  assert.equal(roof.items[0].level, 'direct');
+  assert.match(roof.items[0].why, /dormer/i);
+  assert.equal(roof.items[0].image, 'dormer');
+  assert.equal(roof.items.find(i => i.title.startsWith('20')).level, 'inferred');
+  assert.match((await examples(env, { trade: 'electricians' })).items[0].why, /solar/i);
 });
 
 test('thin coverage offers notification instead of a sale', async () => {
   const env = makeEnv(); await seed(env, 2);
   const res = await client(env).get('/discover');
-  assert.match(res.text, /not yet good enough to charge/);
+  assert.match(res.text, /We will not charge for an area we do not cover well enough/);
   assert.doesNotMatch(res.text, /href="\/checkout/);
 });
 
@@ -112,4 +133,12 @@ test('live site without email or payments offers no dead ends', async () => {
   for (const p of ['/free', '/contact', '/corrections']) assert.doesNotMatch((await web.get(p)).text, /Email us instead/, p);
   env.EMAIL_MODE = 'live';
   assert.doesNotMatch((await web.get('/login')).text, /not open yet/);
+});
+
+test('public location labels carry no house numbers', async () => {
+  const { noHouseNumber } = await import('../src/data.js');
+  assert.equal(noHouseNumber('17 Bradgate Road'), 'Bradgate Road');
+  assert.equal(noHouseNumber('23A Private Road'), 'Private Road');
+  assert.equal(noHouseNumber('Land rear of No20 & 22 Mapperley Hall Drive'), 'Land rear of Mapperley Hall Drive');
+  assert.equal(noHouseNumber('23 new homes'), '23 new homes');
 });

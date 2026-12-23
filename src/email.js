@@ -7,7 +7,8 @@ import { LOCATIONS, AUDIENCES, STATUSES } from './taxonomy.js';
 import { isMember } from './session.js';
 import { emailSettings } from './growth/schedule.js';
 import { signedLink, unsubscribeLink, preferencesLink } from './growth/links.js';
-import { OFFER } from './ui/signup.js';
+import { OFFER, LATER_OFFER } from './ui/signup.js';
+import { weeklyReady } from './sales.js';
 
 const site = env => env.SITE_URL || '';
 const areaName = a => (LOCATIONS[a] || LOCATIONS['east-midlands']).name;
@@ -37,7 +38,7 @@ const GUIDE = [
 ].join('\n');
 
 export const templates = {
-  confirm: async d => mail('Confirm your free briefing', 'Someone (we hope you) asked for the free DLX Intelligence briefing using this address.', OFFER, `Confirm here:\n${d.link}`, 'The link lasts 7 days. If this was not you, ignore this email and you will not get the briefing.', d.off && `Remove this address:\n${d.off}`, BRAND.legal),
+  confirm: async (d, env) => mail('Confirm your free briefing', 'Someone (we hope you) asked for the free DLX Intelligence briefing using this address.', weeklyReady(env) ? OFFER : LATER_OFFER, `Confirm here:\n${d.link}`, 'The link lasts 7 days. If this was not you, ignore this email and you will not get the briefing.', d.off && `Remove this address:\n${d.off}`, BRAND.legal),
   sample: async (d, env) => mail(`Your first local projects: ${forWhat(d)}`, 'You are on. Here are some of the strongest current records we hold for your choices.', examples(env, await pick(env, d, 3))),
   day2: async (d, env) => mail(`One to look at: ${forWhat(d)}`, 'Open the record, check the council source, then decide whether an introduction is worthwhile.', examples(env, await pick(env, d, 1, 3))),
   day4: async (d, env) => mail('How to turn planning records into work', GUIDE, `Search current records: ${site(env)}/opportunities`),
@@ -74,7 +75,7 @@ export const templates = {
     `How to cancel: at any time from your dashboard (${site(env)}/dashboard) or by emailing ${BRAND.email}.`,
     `You have a 14-day cooling-off period starting on the day you joined. To use it, email ${BRAND.email} within 14 days. How any refund is worked out, including the effect of asking for immediate access, is set out at ${site(env)}/refund-policy`, BRAND.legal),
   'renewal-reminder': async (d, env) => mail('Reminder about your DLX Intelligence subscription', `Your subscription continues${d.price ? ` at ${d.price}` : ''} and renews automatically${d.date ? `. Next payment date: ${d.date}` : ''}.`, `Manage or cancel it here:\n${d.link || site(env) + '/dashboard'}`, `Or email ${BRAND.email}.`, BRAND.legal),
-  'payment-failed': async d => mail('Your payment did not go through', `We could not take your subscription payment. Update your payment details here:\n${d.link}`, BRAND.legal),
+  'payment-failed': async d => mail('Your payment did not go through', d.first ? `You have not been charged and your membership has not started. Try again here:\n${d.link}` : `We could not take your subscription payment. Update your payment details here:\n${d.link}`, BRAND.legal),
   cancelled: async d => mail('Your subscription is cancelled', d.until ? `You keep access until ${d.until}. You will not be charged again.` : 'You will not be charged again.', `Questions: ${BRAND.email}`, BRAND.legal)
 };
 

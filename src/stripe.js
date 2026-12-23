@@ -147,7 +147,7 @@ async function paymentFailedAtCheckout(env, session) {
   const changed = (await run(env, "UPDATE checkouts SET status='failed' WHERE id=? AND status<>'complete'", row.id)).changes;
   const address = cleanEmail(session.customer_details?.email || session.customer_email);
   if (!changed) return;
-  if (address) await queueEmail(env, { to: address, template: 'payment-failed', data: { link: siteUrl(env) + '/pricing' }, dedupe: 'payment-failed:' + row.id });
+  if (address) await queueEmail(env, { to: address, template: 'payment-failed', data: { link: siteUrl(env) + '/checkout?' + new URLSearchParams(Object.entries(JSON.parse(row.context)).filter(([k]) => ['area', 'trade', 'outcode', 'radius', 'project'].includes(k))), first: true }, dedupe: 'payment-failed:' + row.id });
   await ev(env, 'payment_failed', JSON.parse(row.context));
 }
 

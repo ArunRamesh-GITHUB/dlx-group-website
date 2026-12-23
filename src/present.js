@@ -223,9 +223,10 @@ function sentences(v, f, headline) {
   if (f.conditions) return 'Planning permission already exists and the applicant has sent in details the council asked for. This can happen before or during work, but does not prove a start.';
   if (f.variation) return 'The applicant wants to change something in a scheme that was already permitted. The wider scheme may be further along than a new application.';
   if (f.certificate) return 'This asks the council to confirm that a use or building work is lawful.' + (f.existing ? ' It describes something already in place, so there may be no new work.' : ' It may or may not lead to building work.');
-  const parts = f.items.slice(0, 4).map(i => i.phrase);
-  const first = parts.length ? `The application covers ${list(parts)}.` : `This is a ${String(v.type_label || 'planning application').toLowerCase()}. The description does not say clearly what building work is involved.`;
-  return f.retrospective ? first + ' It is partly or wholly retrospective, so some work may already be done.' : first;
+  // Only say what the headline has not already said.
+  const said = headline.toLowerCase(), extra = f.items.map(i => i.phrase).filter(x => !said.includes(x.toLowerCase().replace(/^new /, ''))).slice(0, 3);
+  const first = !f.items.length ? 'The description does not say clearly what building work is involved.' : extra.length ? `It also covers ${list(extra)}.` : '';
+  return [first, f.retrospective ? 'It is partly or wholly retrospective, so some work may already be done.' : ''].filter(Boolean).join(' ');
 }
 
 function tradesFor(v, f, group) {
@@ -255,7 +256,7 @@ export function present(v) {
         : f.certificate ? 'Read the council record to see whether any physical work is involved before spending time on it.'
           : 'Check the council record to confirm the status and who is named, then make a short, relevant introduction. Do not email or text private householders without consent.';
   return {
-    headline, summary: sentences(v, f, headline), work, trades: tradesFor(v, f, group), nextStep, image,
+    headline, summary: sentences(v, f, headline), idle: !!idle, homes: f.homes, work, trades: tradesFor(v, f, group), nextStep, image,
     status: PLAIN_STATUS[v.status] || PLAIN_STATUS.unknown, retrospective: f.retrospective
   };
 }

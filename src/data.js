@@ -5,9 +5,14 @@ import { score } from './present.js';
 export { score };
 
 const PUBLIC = ['id', 'authority', 'location_label', 'status', 'kind', 'type_label', 'units', 'current', 'sensitive', 'evidence_date', 'verified_at', 'attribution', 'licence', 'licence_url', 'source'];
+// Free visitors see the street, never the house number.
+const HOUSE = /\b(?:(?:flats?|units?|nos?\.?)\s*)?\d+[a-z]?(?:\s*(?:-|&|and|to|\/|,)\s*\d+[a-z]?)*,?\s+(?=(?:[a-z'’]+\s+){0,4}(?:road|street|lane|avenue|drive|close|way|crescent|court|gardens|place|grove|terrace|walk|rise|hill|view|square|mews|boulevard|parade)\b)/gi;
+export const noHouseNumber = s => String(s || '').replace(HOUSE, '').trim();
+
 export function publicView(p) {
   const v = Object.fromEntries(PUBLIC.map(k => [k, p[k]]));
-  v.title = p.title; v.summary = p.public_summary;
+  v.title = noHouseNumber(p.title); v.summary = p.public_summary;
+  v.location_label = noHouseNumber(p.location_label);
   v.month = (p.decided || p.submitted || '').slice(0, 7);
   if (!p.sensitive && p.lat != null) { v.lat = Math.round(p.lat * 100) / 100; v.lon = Math.round(p.lon * 100) / 100; }
   return v;

@@ -9,7 +9,8 @@ import { AUDIENCES, LOCATIONS, STATUSES, slugify } from '../taxonomy.js';
 import { templates, render, redact, deliver } from '../email.js';
 import { EMAIL_DEFAULTS, emailSettings } from '../growth/schedule.js';
 import { adminWithdrawn } from './growth.js';
-import { analytics, MIN_SAMPLE } from '../admin/analytics.js';
+import { analytics, rate, MIN_SAMPLE, MIN_ARM, MIN_PURCHASES } from '../admin/analytics.js';
+import { ctaBeacon } from '../track.js';
 import { experimentsProblem } from '../experiments.js';
 
 export const PROJECT_STATES = ['draft', 'under_review', 'approved', 'published', 'withdrawn', 'archived'];
@@ -156,8 +157,8 @@ async function settingsPage(c, error = '', values) {
     h`<p class="fine">Only the values you override are stored. The amount charged is set by the Stripe price, so change both together.</p>
 <form method="post" action="/admin/settings" class="panel"><div class="field"><label for="config">Pricing and site configuration (JSON)</label><textarea id="config" name="config" rows="14" spellcheck="false">${config_}</textarea></div>
 <div class="field"><label for="email">Email sequence and caps (JSON)</label><textarea id="email" name="email" rows="10" spellcheck="false">${mail}</textarea></div><button class="btn">Save settings</button></form>
-<h2>Experiments</h2><p class="fine">Add an "experiments" key to the site configuration. One can be enabled at a time. Keys: headline, cta, finder (guided or single), samples (1 to 12), offer, heroImage (image key), newsletterPlacement. Example:</p>
-<pre class="panel pre">${'{"experiments":{"headline":{"enabled":true,"variants":[{"id":"a","value":"Find local construction work.","weight":1},{"id":"b","value":"See what is being built near you.","weight":1}]}}}'}</pre>
+<h2>Experiments</h2><p class="fine">Add an "experiments" key to the site configuration. One can be enabled at a time. Keys the pages use: primary (purchase or preview), headline (inbox, before or weekly), sticky (on or off), proof (project or map), finder (guided or single). The four landing tests are listed under Defaults: copy one and set enabled to true. Example:</p>
+<pre class="panel pre">${'{"experiments":{"primary":{"enabled":true,"variants":[{"id":"purchase","value":"purchase","weight":1},{"id":"preview","value":"preview","weight":1}]}}}'}</pre>
 <h2>Defaults</h2><pre class="panel pre">${JSON.stringify(DEFAULTS, null, 2)}</pre><pre class="panel pre">${JSON.stringify(EMAIL_DEFAULTS, null, 2)}</pre>`);
   return error ? new Response(res.body, { status: 400, headers: res.headers }) : res;
 }
@@ -246,6 +247,10 @@ async function previewAs(c) {
   return view(c, 'Preview as', controls, landing, body);
 }
 
+const outcomeHeads = ['Visitors', 'Clicked a button', 'Viewed a project', 'Free sign-up', 'Checkout started', 'Verified purchases', 'Purchase rate', 'Revenue per visitor', 'Refunded', 'First renewal', 'Still subscribed'];
+const outcomeRow = r => [r.label, r.n, rate(r.clicked, r.n), rate(r.engaged, r.n), rate(r.free, r.n), rate(r.checkout, r.n), r.purchases, rate(r.purchases, r.n),
+  money(r.n >= MIN_SAMPLE ? Math.round(r.net / r.n) : null), rate(r.refunds, r.purchases), rate(r.renewed, r.due), rate(r.retained, r.due)];
+
 async function dashboard(c) {
   const a = await analytics(c.env, { days: Math.min(Math.max(Number(c.url.searchParams.get('days')) || 30, 1), 365) });
   const conversion = (title, rows) => h`<h2>${title}</h2>${table(['Page or group', 'Visitors', 'Converted', 'Rate'], rows.map(r => [r.label, r.n, r.converted, r.rate]))}`;
@@ -254,8 +259,10 @@ async function dashboard(c) {
     h`<h2>Funnel</h2>`, table(['Step', 'Count'], a.funnel),
     h`<h2>Visits by source</h2>`, table(['Source', 'Visitors'], a.sources.map(r => [r.label, r.n])),
     conversion('Landing conversion by page', a.landingByPath), conversion('By trade', a.landingByTrade), conversion('By area', a.landingByArea),
-    h`<h2>Experiment split (headline and other variants)</h2><p class="fine">Landing visitors by variant. A rate appears only once that arm has ${MIN_SAMPLE} visitors, and no winner is declared below that.</p>`,
-    table(['Experiment', 'Variant', 'Visitors', 'Converted', 'Rate'], a.experiments.map(r => [r.key, r.variant, r.n, r.converted, r.rate])),
+    h`<h2>Conversion testing</h2><p class="fine">Landing visitors and what they did afterwards. A rate needs ${MIN_SAMPLE} in its group. A winner needs every variant to have ${MIN_ARM} visitors and ${MIN_PURCHASES} verified purchases, and the best purchase rate to be ahead at 95% confidence without earning less per visitor; button clicks never decide it.</p>
+<p class="fine">Limits: visitors are recognised for one day only, so a variant can change the next day and a purchase started on a later day is not attributed. Free sign-ups are requests, not yet confirmed. Renewal and subscription columns count purchases over 35 days old: <a href="/admin/analytics?days=180">show 180 days</a>.</p>`,
+    table(['Experiment', 'Result'], a.verdicts.map(v => [v.key, v.verdict])),
+    a.breakdowns.map(b => h`<h3>By ${b.title.toLowerCase()}</h3>${table([b.title, ...outcomeHeads], b.rows.map(outcomeRow))}`),
     h`<h2>Revenue by campaign</h2>`, table(['Campaign', 'Paying customers', 'Net revenue'], a.campaignRevenue.map(r => [r.label, r.customers, money(r.net)])),
     h`<h2>Subscribers</h2>`, table(['Status', 'Count'], a.subscribers.map(r => [r.label, r.n])),
     h`<h2>Monthly cohorts (by first payment)</h2>`, table(['Month', 'Customers', 'Still active', 'Retained'], a.cohorts.map(r => [r.month, r.customers, r.active, r.retained])),
@@ -266,6 +273,7 @@ async function dashboard(c) {
 const admin = { admin: true };
 export const routes = [
   ['GET', '/api/health', health],
+  ['POST', '/api/cta', ctaBeacon],
   ...[['GET', '/admin', overview], ['GET', '/admin/projects', projects], ['POST', '/admin/projects/:id', updateProject], ['GET', '/admin/data', quality], ['GET', '/admin/people', people],
     ['GET', '/admin/requests', requests], ['POST', '/admin/requests/:id', updateRequest], ['GET', '/admin/email', outbox], ['GET', '/admin/email/templates/:name', templatePreview], ['GET', '/admin/email/:id', outboxRow], ['POST', '/admin/email/:id/retry', retry],
     ['GET', '/admin/settings', c => settingsPage(c)], ['POST', '/admin/settings', saveSettings], ['GET', '/admin/campaigns', campaigns], ['POST', '/admin/campaigns', createCampaign], ['GET', '/admin/preview', previewAs], ['GET', '/admin/analytics', dashboard]].map(r => [...r, admin])

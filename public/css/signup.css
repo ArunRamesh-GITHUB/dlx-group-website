@@ -6,3 +6,10 @@
 .signup-consent{display:flex;gap:8px;align-items:flex-start;font-weight:400;font-size:.82rem;line-height:1.45}
 .signup-consent input{flex:0 0 auto;margin:2px 0 0}
 @media(max-width:480px){.signup-row .btn{width:100%}}
+.signup .btn,.checkout .btn{min-height:54px}
+.signup input,.signup select{font-size:16px}
+.signup-consent,.checkout .consent{min-height:48px}
+.signup-consent input[type=checkbox],.checkout .consent input{width:24px;height:24px}
+.checkout h1{font-size:clamp(1.7rem,7vw,2.4rem)}
+.checkout .price{font-size:2.6rem}
+.checkout summary{min-height:48px}
