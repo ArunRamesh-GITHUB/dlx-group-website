@@ -4,7 +4,7 @@ import { page, card, message, statusBadge, ukDate } from '../layout.js';
 import { send, json, redirect, setCookie, rateLimit, HttpError } from '../http.js';
 import { search, geocode, project, tradesOf, publicView, memberView, outcodeOf } from '../data.js';
 import { AUDIENCES, LOCATIONS, STATUSES, KINDS, slugify } from '../taxonomy.js';
-import { price, BRAND } from '../config.js';
+import { price, BRAND, emailReady, paymentsReady } from '../config.js';
 import { all, one } from '../db.js';
 import { track, attribution } from '../track.js';
 
@@ -51,7 +51,7 @@ const byUnits = (r, f) => { if (!f.units) return r; const rows = r.all.filter(p 
 const areaName = f => f.point ? `within ${f.radius} miles of ${f.point.label}` : `in ${LOCATIONS[f.area]?.name || 'our covered area'}`;
 
 export const checkoutHref = f => '/checkout?' + new URLSearchParams(Object.entries({ area: f.area, trade: f.trade, outcode: f.point ? outcodeOf(f.where) || '' : '', radius: f.point ? f.radius : '', project: f.project }).filter(([, v]) => v));
-const buy = (c, f, text) => h`<a class="btn btn-block" href="${checkoutHref(f)}">${text || `Get Pro for ${price(c.cfg)} a month`}</a><p class="fine">Recurring monthly. Not VAT registered, so no VAT is added. <a href="/refund-policy">Cancellation and refunds</a>.</p>`;
+const buy = (c, f, text) => !paymentsReady(c.env) ? h`<p><strong>Membership is not open yet.</strong> Search is free in the meantime.</p>` : h`<a class="btn btn-block" href="${checkoutHref(f)}">${text || `Get Pro for ${price(c.cfg)} a month`}</a><p class="fine">Recurring monthly. Not VAT registered, so no VAT is added. <a href="/refund-policy">Cancellation and refunds</a>.</p>`;
 
 const finder = (c, f = {}, cta = c.cfg.cta) => h`<form class="panel" action="/opportunities" method="get">
 <div class="field"><label for="where">Town or postcode</label><input id="where" name="where" value="${f.where || ''}" autocomplete="postal-code" placeholder="e.g. NG7 or Nottingham" maxlength="40"></div>
@@ -79,7 +79,7 @@ const faqs = (c, a) => {
   ];
   return h`<h2>Questions</h2>${list.map(([q, a]) => h`<details><summary>${q}</summary><p>${a}</p></details>`)}`;
 };
-const newsletterBox = (area, trade) => h`<div class="panel"><h3>Not ready to pay?</h3><p>Get a free weekly briefing: up to five selected records when there is enough matching data.</p><a class="btn btn-ghost" href="/free?area=${area || ''}&trade=${trade || ''}">Get the free briefing</a></div>`;
+const newsletterBox = (c, area, trade) => emailReady(c.env) && h`<div class="panel"><h3>Not ready to pay?</h3><p>Get a free weekly briefing: up to five selected records when there is enough matching data.</p><a class="btn btn-ghost" href="/free?area=${area || ''}&trade=${trade || ''}">Get the free briefing</a></div>`;
 
 // Personalised landing page shared by /, /discover, /:location, /:trade and /:location/:trade.
 async function landing(c, { area = '', trade = '', focused = false, path }) {
@@ -102,8 +102,8 @@ async function landing(c, { area = '', trade = '', focused = false, path }) {
 <div class="panel"><h3>A simple pipeline</h3><p>Save records, add notes and mark them contacted, quoted, won or lost.</p></div></div>
 <h2>One plan</h2>${thin && !c.member ? offer(c, f, r.total) : h`<div class="panel narrow"><p class="eyebrow">${c.cfg.plan.name}</p><p class="price">${price(c.cfg)} <small>a month</small></p>
 <ul class="ticks"><li>Every record in the covered area</li><li>Filters, map, saved searches and alerts</li><li>Project watchlist and status changes</li><li>Regional summaries and CSV export (fair use)</li></ul>${c.member ? h`<a class="btn" href="/dashboard">Open your dashboard</a>` : buy(c, f)}</div>`}
-${newsletterBox(area, trade)}${faqs(c, a)}</section>
-${focused && !thin && !c.member ? h`<div class="sticky-cta"><a class="btn btn-block" href="${checkoutHref(f)}">Get Pro – ${price(c.cfg)} a month</a></div>` : ''}`);
+${newsletterBox(c, area, trade)}${faqs(c, a)}</section>
+${focused && !thin && !c.member && paymentsReady(c.env) ? h`<div class="sticky-cta"><a class="btn btn-block" href="${checkoutHref(f)}">Get Pro – ${price(c.cfg)} a month</a></div>` : ''}`);
 }
 
 async function results(c) {
@@ -134,7 +134,7 @@ ${found.total ? h`<details class="panel"><summary>Change search or filters</summ
 ${rows.length ? h`<div class="cards">${rows.map(p => card(c.member ? { ...memberView(p), month: '' } : { ...publicView(p), miles: p.miles }))}</div>` : unknownPlace ? '' : h`<p class="notice">Nothing matches these filters. Try a wider radius, “Any trade”, or include older register entries.</p>`}
 ${pages}${offer(c, f, found.total)}
 ${!c.member && rows.length ? h`<p><a href="/projects/${rows[0].id}?sample=1">Explore one record in detail</a></p>` : ''}
-${c.member ? h`<form method="post" action="/dashboard/save-search"><input type="hidden" name="query" value="${queryString(f)}"><button class="btn btn-ghost" type="submit">Save this search</button></form>` : newsletterBox(f.area, f.trade)}
+${c.member ? h`<form method="post" action="/dashboard/save-search"><input type="hidden" name="query" value="${queryString(f)}"><button class="btn btn-ghost" type="submit">Save this search</button></form>` : newsletterBox(c, f.area, f.trade)}
 <p class="fine">Trade matching is our own classification from the description and project type. Attribution for each record is on its page. <a href="/data-sources">Data sources</a>.</p></section>`);
 }
 

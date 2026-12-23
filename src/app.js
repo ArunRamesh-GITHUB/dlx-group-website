@@ -1,8 +1,10 @@
 import { HttpError, send, redirect } from './http.js';
 import { currentUser, isMember, isAdmin } from './session.js';
-import { config } from './config.js';
+import { config, emailReady, BRAND } from './config.js';
 import { message } from './layout.js';
 import { modules } from './routes.js';
+
+const NEEDS_EMAIL = /^\/(free|coverage|login|contact|enterprise|corrections)(\/|$)/;
 
 const compile = path => new RegExp('^' + path.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '/?$');
 const table = modules.flatMap(m => m.routes).map(([method, path, handler, opts]) => ({ method, re: compile(path), handler, opts: opts || {} }));
@@ -26,6 +28,7 @@ export async function handle(req, env, ctx = {}) {
     c.admin = isAdmin(env, c.user);
     if (match?.opts.auth && !c.user) return redirect('/login?next=' + encodeURIComponent(url.pathname));
     if (match?.opts.admin && !c.admin) return message(c, 'Page not found', 'That page does not exist.', 404);
+    if (!emailReady(env) && NEEDS_EMAIL.test(url.pathname)) return message(c, 'Email us instead', `This part of the site is not open yet. For enquiries, corrections or removal requests, or to hear when it opens, email ${BRAND.email}.`);
     const res = match && await match.handler(c);
     return res || message(c, 'Page not found', 'That page does not exist or has moved.', 404);
   } catch (e) {

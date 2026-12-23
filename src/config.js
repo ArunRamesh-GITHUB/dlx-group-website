@@ -16,6 +16,10 @@ export const BRAND = {
   name: 'DLX Intelligence', email: 'support@dlxsolutions.co.uk',
   legal: 'DLX Intelligence is a trading name of DLX Solutions Group Limited, registered in England and Wales, company number 17033961. Not VAT registered. ICO registration ZC205474.'
 };
+// On the live site, anything that depends on email stays closed until email is switched on.
+export const emailReady = env => env.ENVIRONMENT !== 'production' || env.EMAIL_MODE === 'live';
+export const paymentsReady = env => env.ENVIRONMENT !== 'production' || !!(env.STRIPE_SECRET_KEY && env.STRIPE_PRICE_ID);
+
 export async function config(env) {
   const row = env.DB && await one(env, "SELECT value FROM settings WHERE name='config'");
   const over = row ? JSON.parse(row.value) : {};

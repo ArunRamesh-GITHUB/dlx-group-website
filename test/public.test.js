@@ -100,3 +100,13 @@ test('analytics respects objection and ignores bots', async () => {
   web.jar.dlx_optout = '1'; await web.get('/discover');
   assert.equal((await one(env, "SELECT COUNT(*) n FROM events WHERE name='landing_view'")).n, 1);
 });
+
+test('live site without email or payments offers no dead ends', async () => {
+  const env = makeEnv({ ENVIRONMENT: 'production' }); await seed(env, 12);
+  const web = client(env);
+  assert.doesNotMatch((await web.get('/discover')).text, /href="\/(checkout|free)\?/);
+  for (const p of ['/free', '/login', '/contact', '/corrections']) assert.match((await web.get(p)).text, /Email us instead/, p);
+  assert.match((await web.post('/free', { email: 'a@example.test' })).text, /Email us instead/);
+  env.EMAIL_MODE = 'live';
+  assert.doesNotMatch((await web.get('/login')).text, /Email us instead/);
+});
