@@ -115,12 +115,15 @@ async function preferences(c) {
 <p><a href="${await unsubscribeLink(c.env, q.e)}">Unsubscribe from all marketing email</a></p>`);
 }
 
-const requestForm = (c, o) => shell(c, { path: c.url.pathname }, o.title, h`<p>${o.intro}</p><form method="post" action="${c.url.pathname}" class="panel">${emailField()}${o.fields}${honeypot()}<button class="btn">Send</button></form>
+// Stored messages are only seen in admin, which needs email to log in. Until then, send people to the inbox.
+const emailOnly = (c, title, intro) => shell(c, { path: c.url.pathname }, title, h`<p>${intro}</p><p class="panel">Email <a href="mailto:${BRAND.email}">${BRAND.email}</a>.</p>`);
+const requestForm = (c, o) => !emailReady(c.env) ? emailOnly(c, o.title, o.intro) : shell(c, { path: c.url.pathname }, o.title, h`<p>${o.intro}</p><form method="post" action="${c.url.pathname}" class="panel">${emailField()}${o.fields}${honeypot()}<button class="btn">Send</button></form>
 <p class="fine">You can also email <a href="mailto:${BRAND.email}">${BRAND.email}</a>.</p>`);
 const messageField = label => h`<div class="field"><label for="message">${label}</label><textarea id="message" name="message" rows="6" maxlength="4000" required></textarea></div>`;
 const store = (c, kind, to, body, projectId = null) => run(c.env, 'INSERT INTO requests(kind,email,body,project_id,at) VALUES(?,?,?,?,?)', kind, to, body, projectId, now());
 function sendRequest(kindOf) {
   return async c => {
+    if (!emailReady(c.env)) return emailOnly(c, 'Please email us', 'This form cannot take messages yet, so yours was not saved.');
     const f = await submission(c, 'request'); if (!f) return thanks(c);
     const to = needEmail(f.email), text = String(f.message || '').trim().slice(0, 4000);
     if (!text) throw new HttpError(400, 'Please enter a message.');

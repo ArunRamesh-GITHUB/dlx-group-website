@@ -62,10 +62,14 @@ test('live site without email: other forms store requests; only log in is closed
   await cl.post('/contact', { email: WHO, message: 'Hi' });
   await cl.post('/priority', { email: WHO, trade: 'roofers', outcode: 'ng1' });
   await cl.post('/priority', { email: WHO, trade: 'builders' });
+  for (const p of ['/contact', '/corrections', '/enterprise']) {
+    const page = (await cl.get(p)).text;
+    assert.match(page, /mailto:support@dlxsolutions\.co\.uk/, p); assert.doesNotMatch(page, /<textarea/, p);
+  }
   const rows = await all(env, 'SELECT kind,body FROM requests ORDER BY id');
-  assert.deepEqual(rows.map(r => r.kind), ['coverage', 'contact', 'priority']);
+  assert.deepEqual(rows.map(r => r.kind), ['coverage', 'priority']);
   assert.equal(JSON.parse(rows[0].body).place, 'Matlock Bath');
-  assert.equal(JSON.parse(rows[2].body).trade, 'builders');
+  assert.equal(JSON.parse(rows[1].body).trade, 'builders');
   assert.equal((await all(env, 'SELECT 1 FROM subscribers')).length, 0);
   assert.equal((await all(env, "SELECT 1 FROM events WHERE name='priority_signup'")).length, 2);
   await seed(env, 12);
