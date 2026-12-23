@@ -78,3 +78,5 @@ details>summary{min-height:48px}.tabs a{display:inline-flex;align-items:center;m
 .psearch.js .ppills button{display:none}.psearch.js:has(details[open]) .ppills button{display:inline-flex}
 #map .maplibregl-ctrl-group button{width:48px;height:48px}#map .maplibregl-ctrl-attrib summary{min-height:48px;min-width:48px}
 .menu[open]>summary::after{content:none}
+/* Enlarged text: the header wraps instead of pushing the page sideways. */
+.top .wrap{flex-wrap:wrap}.top nav{margin-left:auto}

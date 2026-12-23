@@ -15,7 +15,7 @@
 
 .switch{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}.switch a{display:inline-flex;align-items:center;min-height:48px;padding:0 16px;border:2px solid var(--black);border-radius:999px;background:var(--white);color:var(--black);font-weight:700;text-decoration:none}.switch a[aria-current]{background:var(--yellow)}
 #examples[aria-busy=true]{opacity:.45}
-.ex{display:grid;gap:12px}
+.ex{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}.ex-rows,.ex-row span{min-width:0}
 .ex-main{background:var(--white);border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:var(--shadow)}
 .ex-main figure{position:relative;margin:0}.ex-main img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover}.ex-main figcaption{position:absolute;right:8px;bottom:8px;padding:3px 8px;border-radius:6px;background:rgba(16,17,20,.75);color:var(--white);font-size:.7rem}
 .ex-status{position:absolute;left:12px;top:12px;padding:6px 12px;border-radius:10px;background:var(--white);font-weight:700;font-size:.85rem}
@@ -46,9 +46,11 @@
 .offer{grid-template-columns:1fr 1fr;gap:48px}
 }
 
-.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:var(--s4);border:0;padding:0}@media(min-width:640px){.tiles{grid-template-columns:repeat(4,1fr)}}
+.tiles{display:grid;min-width:0;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:var(--s4);border:0;padding:0}@media(min-width:640px){.tiles{grid-template-columns:repeat(4,1fr)}}
 .tile{position:relative;display:block;margin:0}.tile input{position:absolute;opacity:0;width:1px;height:1px}
 .tile span{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:92px;padding:10px;text-align:center;border:2px solid var(--line);border-radius:18px;background:var(--white);font-weight:700;cursor:pointer}
 .tile svg{width:32px;height:32px}.tile input:checked+span{border-color:var(--black);background:var(--yellow);box-shadow:0 5px 0 var(--black)}.tile input:focus-visible+span{outline:3px solid var(--black);outline-offset:3px}
 .progress{display:flex;gap:8px;margin-bottom:var(--s4)}.progress i{height:8px;flex:1;border-radius:4px;background:var(--line)}.progress i.on{background:var(--orange)}
 .finder-actions{background:var(--white);padding:12px 0;display:flex;gap:12px}.finder-actions .btn-lg{flex:1}
+.tiles{min-inline-size:0}.tile span{overflow-wrap:anywhere}
+.ex-rows{grid-template-columns:minmax(0,1fr)}.ex-row span{overflow-wrap:anywhere}
