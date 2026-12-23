@@ -1,0 +1,12 @@
+node_modules/
+.wrangler/
+.dev.vars
+.env*
+!.env.example
+.claude/
+*.sqlite*
+/data/
+/local/
+*.log
+dlxsolutions.co.uk.txt
+live-mobile-menu-check.png
