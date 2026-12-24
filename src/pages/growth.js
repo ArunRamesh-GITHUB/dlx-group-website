@@ -156,7 +156,11 @@ const coverage = c => {
 async function storeOnce(c, kind, to, value, key) {
   const rows = await all(c.env, "SELECT id,body FROM requests WHERE kind=? AND email=? AND status='open' ORDER BY id DESC LIMIT 20", kind, to);
   const old = rows.find(r => key(JSON.parse(r.body)) === key(value));
-  if (old) await run(c.env, 'UPDATE requests SET body=?,at=? WHERE id=?', JSON.stringify(value), now(), old.id);
+  if (old) {
+    await run(c.env, 'UPDATE requests SET body=?,at=? WHERE id=?', JSON.stringify(value), now(), old.id);
+    await tellOwner(c, kind, to);
+    c.ctx.waitUntil?.(deliver(c.env, { limit: 2 }));
+  }
   else await store(c, kind, to, JSON.stringify(value));
 }
 async function sendCoverage(c) {
