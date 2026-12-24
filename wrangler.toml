@@ -8,7 +8,7 @@ compatibility_date = "2026-12-01"
 [vars]
 SITE_URL = "https://dlxsolutions.co.uk"
 ENVIRONMENT = "production"
-EMAIL_MODE = "preview"
+EMAIL_MODE = "live"
 
 [env.preview.vars]
 SITE_URL = "https://redesign-conversion.dlx-group-website.pages.dev"

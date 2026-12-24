@@ -4,6 +4,7 @@ import { redirect, form, rateLimit, sha256, token, email as cleanEmail } from '.
 import { one, run, now } from '../db.js';
 import { findOrCreateUser, startSession, endSession, isAdmin } from '../session.js';
 import { queueEmail } from '../queue.js';
+import { deliver } from '../email.js';
 import { siteUrl } from '../stripe.js';
 import { view, browserAdvice, hidden } from './common.js';
 
@@ -35,8 +36,11 @@ export const routes = [
     if (!address) return loginPage(c, next, 'Please enter a valid email address.');
     const known = await one(c.env, 'SELECT 1 FROM users WHERE email=?', address) || isAdmin(c.env, { email: address });
     // At most three live links per address, however many places the requests come from.
-    if (known && (await one(c.env, 'SELECT COUNT(*) n FROM login_tokens WHERE email=? AND used IS NULL AND expires>?', address, now())).n < 3)
+    if (known && (await one(c.env, 'SELECT COUNT(*) n FROM login_tokens WHERE email=? AND used IS NULL AND expires>?', address, now())).n < 3) {
       await sendLoginLink(c.env, address, next);
+      // Send now; the scheduled Worker only has to retry failures.
+      c.ctx.waitUntil?.(deliver(c.env, { limit: 2 }));
+    }
     return view(c, 'Check your email', h`<h1>Check your email</h1><p>If that address has a membership, a sign-in link is on its way. It works once and lasts ${MINUTES} minutes. Check your spam folder too.</p>`, { narrow: true, focused: true });
   }],
   // GET only shows a button: email scanners that open links cannot use up the token.
