@@ -5,7 +5,8 @@ import { json, redirect, form, email, rateLimit, safeEqual, sha256, HttpError } 
 import { all, one, run, now } from '../db.js';
 import { queueEmail } from '../queue.js';
 import { track, attribution } from '../track.js';
-import { BRAND, emailReady } from '../config.js';
+import { BRAND, emailReady, paymentsReady } from '../config.js';
+import { reconcile } from '../stripe.js';
 import { LOCATIONS, AUDIENCES, slugify } from '../taxonomy.js';
 import { context } from '../members/common.js';
 import { CONSENT, PRIORITY_CONSENT, honeypot, priorityForm, briefing, styles as formStyles } from '../ui/signup.js';
@@ -253,6 +254,19 @@ async function webhook(c) {
   return json({ ok: true });
 }
 
+// The scheduled Worker calls this. It needs no token: it only does work that is already due, one step per call,
+// and at most once every four minutes however often it is called.
+async function tick(c) {
+  const at = Date.now();
+  const claim = await run(c.env, "INSERT INTO settings(name,value) VALUES('tick',?) ON CONFLICT(name) DO UPDATE SET value=excluded.value WHERE CAST(settings.value AS INTEGER)<=?", String(at), at - 240000);
+  if (!claim.changes) return json({ ok: true, waited: true });
+  const step = Math.floor(at / 300000) % 3;
+  if (step === 0) await scheduleDue(c.env);
+  else if (step === 1 || !paymentsReady(c.env)) await deliver(c.env);
+  else await reconcile(c.env);
+  return json({ ok: true });
+}
+
 export const routes = [
   ['GET', '/priority', priorityPage],
   ['POST', '/priority', priority],
@@ -276,5 +290,6 @@ export const routes = [
   ['GET', '/api/ingest', async c => await bearer(c, c.env.INGEST_TOKEN) ? json(await publishedKeys(c.env)) : denied(), { external: true }],
   ['POST', '/api/ingest', publish, { external: true }],
   ['POST', '/api/cron/email', cron, { external: true }],
+  ['POST', '/api/tick', tick, { external: true }],
   ['POST', '/api/email/webhook', webhook, { external: true }]
 ];

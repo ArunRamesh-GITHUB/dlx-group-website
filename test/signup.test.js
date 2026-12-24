@@ -114,3 +114,10 @@ test('campaign generator, campaignFor and revenue by campaign', async () => {
   assert.equal((await admin.post('/admin/settings', { config: JSON.stringify({ experiments: { offer: ab(), cta: ab() } }), email: '{}' })).status, 400);
   assert.equal((await admin.post('/admin/settings', { config: JSON.stringify({ experiments: { offer: ab() } }), email: '{}' })).status, 303);
 });
+
+test('tick needs no token, does due work once and then waits', async () => {
+  const env = makeEnv({ ENVIRONMENT: 'production' }), cl = client(env);
+  const call = () => cl.post('/api/tick', {}, { headers: { Origin: 'https://elsewhere.example' } });
+  assert.doesNotMatch((await call()).text, /waited/);
+  assert.match((await call()).text, /waited/);
+});
