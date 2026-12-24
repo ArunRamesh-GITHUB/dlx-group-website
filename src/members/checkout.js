@@ -3,6 +3,7 @@ import { h } from '../html.js';
 import { redirect, json, form, rateLimit, setCookie, cookies, sha256, token, safeEqual, HttpError } from '../http.js';
 import { one, run, now } from '../db.js';
 import { price, BRAND } from '../config.js';
+import { CONSENT, TERMS_VERSION, keyInfo, businessAddress } from '../subscription.js';
 import { startSession, isAdmin } from '../session.js';
 import { track, attribution } from '../track.js';
 import { LOCATIONS, AUDIENCES } from '../taxonomy.js';
@@ -13,7 +14,6 @@ import { context, query, hidden, view, styles } from './common.js';
 import { sendLoginLink } from './auth.js';
 import { priorityForm } from '../ui/signup.js';
 
-const CONSENT = 'Start my access now. For digital content, I understand I lose my 14-day right to cancel once access begins. For services, I will pay for the days used if I cancel.';
 const open = c => c.cfg.checkoutEnabled && stripeReady(c.env);
 const screen = (c, title, body, opts) => view(c, title, h`<div class="checkout"><h1>${title}</h1>${body}</div>`, { narrow: true, focused: true, styles: [...styles, '/css/signup.css'], ...opts });
 // Social apps' built-in browsers can lose the session or hide wallet buttons.
@@ -43,17 +43,19 @@ async function instead(c, ctx) {
 
 function summary(c, ctx, error) {
   const chosen = [ctx.trade && AUDIENCES[ctx.trade].label, ctx.area && LOCATIONS[ctx.area].name, ctx.outcode && `${ctx.radius || c.cfg.radiusMiles} miles of ${ctx.outcode}`].filter(Boolean).join(', ');
-  const address = c.env.BUSINESS_ADDRESS || c.cfg.businessAddress, each = c.cfg.plan.interval;
+  const address = businessAddress(c.env, c.cfg), each = c.cfg.plan.interval;
   // The form carries the campaign, so it survives even when no campaign cookie was set.
   const utm = new URLSearchParams(Object.entries(attribution(c)).filter(([, v]) => v).map(([k, v]) => ['utm_' + k, v])).toString();
   return screen(c, 'Get full access', h`${appHint(c)}${error ? h`<p class="notice notice-error" role="alert">${error}</p>` : ''}
 <p><strong>${c.cfg.plan.name}</strong>: local planning projects, alerts and CSV export${chosen ? h`, set up for <strong>${chosen}</strong>` : ''}.</p>
 <p class="price">${price(c.cfg)} <small>per ${each}</small></p>
-<p>${price(c.cfg)} today, then every ${each} until you cancel. Cancel online anytime. 14-day cooling-off for consumers. Not VAT registered. <a href="/refund-policy">Refunds</a> and <a href="/terms">terms</a>.</p>
+<p>${price(c.cfg)} today, then every ${each} until you cancel. Cancel online anytime. 14-day cooling-off with a full refund. Not VAT registered.</p>
+<div class="panel"><h2>Before you pay</h2><ul>${keyInfo(c.cfg).map(x => h`<li>${x}</li>`)}</ul></div>
+<p>Read the <a href="/terms">terms of service and subscription terms</a>, <a href="/refund-policy">cancellation and refund policy</a> and <a href="/privacy">privacy policy</a>.</p>
 <form method="post" action="/checkout${utm ? '?' + utm : ''}">${hidden(ctx)}<div class="field"><label class="consent"><input type="checkbox" name="consent_immediate" value="yes" required> <span>${CONSENT}</span></label></div>
 <button class="btn btn-primary btn-block">Subscribe and pay ${price(c.cfg)} per ${each}</button></form>
 <p class="fine">Secure payment by Stripe. No account needed first: your payment email is your login.</p>
-<details class="fine"><summary>Seller and full details</summary><p>Online access for one user to records for the covered East Midlands areas, with saved projects, alerts, reports and CSV export (up to ${c.cfg.exportRowsPerMonth} rows a month). No minimum term; we send a reminder every six months. Cancel from your <a href="/account/billing">billing page</a> or by email: access continues to the end of the paid period. A planning record is not a confirmed contract, tender or start date.</p>
+<details class="fine"><summary>Seller and full details</summary><p>Online access for one user to records for the covered East Midlands areas, with saved projects, alerts, reports and CSV export (up to ${c.cfg.exportRowsPerMonth} rows a month). Access starts once payment is confirmed; you need a web browser and your email. A planning record is not a confirmed contract, tender or start date. You have legal rights under the Consumer Rights Act 2015 if the service is faulty or not as described.</p>
 <p>${BRAND.legal}${address ? h` Address: ${address}.` : ''} Contact and complaints: ${BRAND.email}</p></details>`, { status: error ? 400 : 200 });
 }
 
@@ -67,15 +69,18 @@ async function createCheckout(c) {
   await rateLimit(c.env, c.req, 'checkout', 10, 600);
   const input = await form(c.req), ctx = context(input), other = await instead(c, ctx);
   if (other) return other;
-  if (!input.consent_immediate) return summary(c, ctx, 'Please tick the box to ask for immediate access before paying.');
+  if (!input.consent_immediate) return summary(c, ctx, 'Please tick the box to agree to the terms and ask for access to start before paying.');
   const id = token(16), nonce = token(), site = siteUrl(c.env);
-  const stored = { ...ctx, consent_immediate_at: now(), consent_text: CONSENT, price_pence: c.cfg.plan.pricePence, attribution: attribution(c), ...(c.user && { user_id: c.user.id }) };
+  const stored = { ...ctx, consent_immediate_at: now(), consent_text: CONSENT, terms_version: TERMS_VERSION, key_info: keyInfo(c.cfg), price_pence: c.cfg.plan.pricePence, attribution: attribution(c), ...(c.user && { user_id: c.user.id }) };
   await run(c.env, 'INSERT INTO checkouts(id,nonce_hash,context,created) VALUES(?,?,?,?)', id, await sha256(nonce), JSON.stringify(stored), now());
   const previous = c.user && await one(c.env, 'SELECT customer_id FROM subscriptions WHERE user_id=? ORDER BY updated DESC LIMIT 1', c.user.id);
   // payment_method_types is deliberately omitted: cards, Apple Pay, Google Pay and Link follow the Stripe Dashboard settings.
   const tags = Object.entries({ area: ctx.area, trade: ctx.trade, campaign: stored.attribution.campaign }).filter(([, v]) => v);
   const params = {
     ...Object.fromEntries(tags.flatMap(([k, v]) => [[`metadata[${k}]`, v], [`subscription_data[metadata][${k}]`, v]])),
+    'metadata[terms_version]': TERMS_VERSION, 'subscription_data[metadata][terms_version]': TERMS_VERSION,
+    // The order is placed on Stripe's page, so the obligation to pay is repeated next to its button.
+    'custom_text[submit][message]': `By pressing the button you place an order with an obligation to pay ${price(c.cfg)} now and every ${c.cfg.plan.interval} until you cancel.`,
     locale: 'en-GB', mode: 'subscription', 'line_items[0][price]': c.env.STRIPE_PRICE_ID, 'line_items[0][quantity]': '1',
     success_url: site + '/checkout/success?session_id={CHECKOUT_SESSION_ID}', cancel_url: site + '/checkout/cancel?' + query(ctx),
     client_reference_id: id, 'metadata[checkout_id]': id, 'subscription_data[metadata][checkout_id]': id,

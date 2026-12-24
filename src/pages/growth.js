@@ -90,6 +90,7 @@ async function confirm(c) {
     ON CONFLICT(email) DO UPDATE SET status='confirmed',prefs=excluded.prefs,consent_text=excluded.consent_text,consent_at=excluded.consent_at,confirmed_at=excluded.confirmed_at`, q.e, JSON.stringify({ area: q.area, trade: q.trade }), agreed, q.at, now(), now());
   const first = !await one(c.env, 'SELECT 1 FROM outbox WHERE dedupe=?', `seq:sample:${q.e}`);
   await startSequence(c.env, q.e);
+  if (first) await tellOwner(c, 'briefing', q.e);
   c.ctx.waitUntil?.(deliver(c.env, { limit: 1 }));
   return message(c, 'You are confirmed', (first ? 'Your sample is on its way. ' : 'Your choices are saved. ') + 'Every marketing email has an unsubscribe link.');
 }
@@ -120,7 +121,13 @@ const emailOnly = (c, title, intro) => shell(c, { path: c.url.pathname }, title,
 const requestForm = (c, o) => !emailReady(c.env) ? emailOnly(c, o.title, o.intro) : shell(c, { path: c.url.pathname }, o.title, h`<p>${o.intro}</p><form method="post" action="${c.url.pathname}" class="panel">${emailField()}${o.fields}${honeypot()}<button class="btn">Send</button></form>
 <p class="fine">You can also email <a href="mailto:${BRAND.email}">${BRAND.email}</a>.</p>`);
 const messageField = label => h`<div class="field"><label for="message">${label}</label><textarea id="message" name="message" rows="6" maxlength="4000" required></textarea></div>`;
-const store = (c, kind, to, body, projectId = null) => run(c.env, 'INSERT INTO requests(kind,email,body,project_id,at) VALUES(?,?,?,?,?)', kind, to, body, projectId, now());
+// Tells the owner's inbox about new sign-ups and messages. Held in the outbox until email is switched on.
+const tellOwner = (c, kind, from) => queueEmail(c.env, { to: BRAND.email, template: 'owner-notice', data: { kind, from }, dedupe: `owner:${kind}:${from}:${now().slice(0, 10)}` });
+async function store(c, kind, to, body, projectId = null) {
+  await run(c.env, 'INSERT INTO requests(kind,email,body,project_id,at) VALUES(?,?,?,?,?)', kind, to, body, projectId, now());
+  await tellOwner(c, kind, to);
+  c.ctx.waitUntil?.(deliver(c.env, { limit: 2 }));
+}
 function sendRequest(kindOf) {
   return async c => {
     if (!emailReady(c.env)) return emailOnly(c, 'Please email us', 'This form cannot take messages yet, so yours was not saved.');

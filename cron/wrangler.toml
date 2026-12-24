@@ -1,4 +1,4 @@
-# Separate Worker from the Pages site. Not deployed.
+# Separate Worker from the Pages site. Deployed by big dlx/web-publish/setup-live.mjs.
 # Set SITE_URL, then: wrangler secret put CRON_TOKEN (same value as the site's).
 name = "dlx-intel-cron"
 main = "worker.js"
@@ -6,7 +6,7 @@ compatibility_date = "2026-12-01"
 workers_dev = false
 
 [vars]
-SITE_URL = "https://example.invalid"
+SITE_URL = "https://dlxsolutions.co.uk"
 
 [triggers]
 # Every minute so that login links arrive promptly; batches are small (see deliver()).

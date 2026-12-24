@@ -54,7 +54,7 @@ async function notices(env, old, sub, uid, cancel, end) {
   const ended = old && gone && old.status !== 'canceled';
   if (scheduled || ended) {
     const user = await userById(env, uid), until = scheduled ? iso(sub.cancel_at || end) : null;
-    await queueEmail(env, { to: user.email, template: 'cancelled', data: until ? { until: ukDate(until) } : {}, dedupe: until ? `cancelled:${sub.id}:${until.slice(0, 10)}` : 'ended:' + sub.id });
+    await queueEmail(env, { to: user.email, template: 'cancelled', data: until ? { until: ukDate(until) } : { on: ukDate(now()) }, dedupe: until ? `cancelled:${sub.id}:${until.slice(0, 10)}` : 'ended:' + sub.id });
     if (scheduled || !old.cancel_at_end) await ev(env, 'subscription_cancelled', await contextFor(env, uid));
   }
   const started = sub.start_date || sub.created;
@@ -65,7 +65,8 @@ async function notices(env, old, sub, uid, cancel, end) {
   const period = Math.floor(months / 6);
   if (period < 1) return;
   const user = await userById(env, uid), cfg = await config(env), amount = sub.items?.data?.[0]?.price?.unit_amount;
-  await queueEmail(env, { to: user.email, template: 'renewal-reminder', data: { link: siteUrl(env) + '/account/billing', price: `${price(amount ? { plan: { pricePence: amount } } : cfg)} per month`, date: end ? ukDate(iso(end)) : '' }, dedupe: `renewal-reminder:${sub.id}:${period}` });
+  const each = price(amount ? { plan: { pricePence: amount } } : cfg), last = await one(env, "SELECT amount FROM payments WHERE user_id=? AND status='paid' ORDER BY paid_at DESC LIMIT 1", uid);
+  await queueEmail(env, { to: user.email, template: 'renewal-reminder', data: { link: siteUrl(env) + '/account/billing', price: `${each} per month`, amount: each, last: last ? price({ plan: { pricePence: last.amount } }) : each, date: end ? ukDate(iso(end)) : '' }, dedupe: `renewal-reminder:${sub.id}:${period}` });
 }
 
 async function saveSubscription(env, sub, userId, ts = 0, fromPayload = false) {
@@ -131,7 +132,7 @@ export async function fulfil(env, session, ts = 0) {
       for (const k of ['area', 'trade', 'outcode', 'radius', 'project']) if (ctx[k]) prefs[k] = ctx[k];
       await run(env, 'UPDATE users SET prefs=? WHERE id=?', JSON.stringify(prefs), user.id);
     }
-    await queueEmail(env, { to: user.email, template: 'welcome', data: { link: siteUrl(env) + '/dashboard', price: price(await config(env)), consent: ctx.consent_text && `${ctx.consent_text} (agreed ${ukDate(ctx.consent_immediate_at)})` }, dedupe: 'welcome:' + row.id });
+    await queueEmail(env, { to: user.email, template: 'welcome', data: { link: siteUrl(env) + '/dashboard', price: price(await config(env)), joined: ukDate(ctx.consent_immediate_at || row.created), consent: ctx.consent_text && `${ctx.consent_text} (agreed ${ukDate(ctx.consent_immediate_at)})` }, dedupe: 'welcome:' + row.id });
     await ev(env, 'payment_verified', ctx, session.amount_total);
     await ev(env, 'membership_activated', ctx);
     // Paying twice cannot be stopped before the email is known, so flag it for a human to refund.

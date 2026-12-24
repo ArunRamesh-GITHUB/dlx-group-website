@@ -22,7 +22,8 @@ export const BRAND = {
 // On the live site, anything that depends on email stays closed until email is switched on.
 export const emailReady = env => env.ENVIRONMENT !== 'production' || env.EMAIL_MODE === 'live';
 // The buy button appears only where checkout can actually complete, in every environment.
-export const paymentsReady = env => !!(env.STRIPE_SECRET_KEY && env.STRIPE_PRICE_ID && env.STRIPE_WEBHOOK_SECRET)
+// On the live site email must work too: buyers are owed a written confirmation and need it to sign in.
+export const paymentsReady = env => emailReady(env) && !!(env.STRIPE_SECRET_KEY && env.STRIPE_PRICE_ID && env.STRIPE_WEBHOOK_SECRET)
   && !(/^(sk|rk)_live_/.test(env.STRIPE_SECRET_KEY) && env.ALLOW_LIVE_BILLING !== 'true');
 
 export async function config(env) {

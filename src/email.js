@@ -8,6 +8,7 @@ import { isMember } from './session.js';
 import { emailSettings } from './growth/schedule.js';
 import { signedLink, unsubscribeLink, preferencesLink } from './growth/links.js';
 import { OFFER, LATER_OFFER } from './ui/signup.js';
+import { contractText } from './subscription.js';
 import { weeklyReady } from './sales.js';
 
 const site = env => env.SITE_URL || '';
@@ -38,6 +39,7 @@ const GUIDE = [
 ].join('\n');
 
 export const templates = {
+  'owner-notice': async (d, env) => mail(`Website: new ${d.kind || 'sign-up or message'}`, `${d.from || 'Someone'} sent a ${d.kind || 'sign-up or message'} on the website.`, 'Full details are under Requests in the admin area.'),
   confirm: async (d, env) => mail('Confirm your free briefing', 'Someone (we hope you) asked for the free DLX Intelligence briefing using this address.', weeklyReady(env) ? OFFER : LATER_OFFER, `Confirm here:\n${d.link}`, 'The link lasts 7 days. If this was not you, ignore this email and you will not get the briefing.', d.off && `Remove this address:\n${d.off}`, BRAND.legal),
   sample: async (d, env) => mail(`Your first local projects: ${forWhat(d)}`, 'You are on. Here are some of the strongest current records we hold for your choices.', examples(env, await pick(env, d, 3))),
   day2: async (d, env) => mail(`One to look at: ${forWhat(d)}`, 'Open the record, check the council source, then decide whether an introduction is worthwhile.', examples(env, await pick(env, d, 1, 3))),
@@ -70,13 +72,17 @@ export const templates = {
     return { ...mail(`New matches: ${String(d.name || 'your saved search').slice(0, 80)}`, body, `Manage or turn off alerts: ${site(env)}/dashboard`, BRAND.legal), skip: !member || !rows.length };
   },
   login: async d => mail('Your login link', `Log in to DLX Intelligence:\n${d.link}`, 'If you did not ask for this, ignore this email.', BRAND.legal),
-  welcome: async (d, env) => mail('Welcome to DLX Intelligence', `Your membership is active${d.price ? ` at ${d.price}` : ''}.`, `Get started:\n${d.link}`,
-    d.consent ? `Confirmation of the consent you gave when joining:\n"${d.consent}"` : '',
-    `How to cancel: at any time from your dashboard (${site(env)}/dashboard) or by emailing ${BRAND.email}.`,
-    `You have a 14-day cooling-off period starting on the day you joined. To use it, email ${BRAND.email} within 14 days. How any refund is worked out, including the effect of asking for immediate access, is set out at ${site(env)}/refund-policy`, BRAND.legal),
-  'renewal-reminder': async (d, env) => mail('Reminder about your DLX Intelligence subscription', `Your subscription continues${d.price ? ` at ${d.price}` : ''} and renews automatically${d.date ? `. Next payment date: ${d.date}` : ''}.`, `Manage or cancel it here:\n${d.link || site(env) + '/dashboard'}`, `Or email ${BRAND.email}.`, BRAND.legal),
+  welcome: async (d, env) => mail('Welcome to DLX Intelligence: your subscription confirmation and terms', `Your membership is active${d.price ? ` at ${d.price} a month` : ''}${d.joined ? `. You joined on ${d.joined}` : ''}.`, `Get started:\n${d.link}`,
+    d.consent ? `Confirmation of what you agreed when joining:\n"${d.consent}"` : '',
+    `How to cancel: at any time from your Billing page (${site(env)}/account/billing) or by emailing ${BRAND.email}. To cancel within 14 days after the day you joined and get a full refund, use the same page or email us.`,
+    'Keep this email. The full terms of your subscription follow.', contractText(env, await config(env)), BRAND.legal),
+  'renewal-reminder': async (d, env) => mail(`Reminder: your DLX Intelligence subscription renews${d.date ? ` on ${d.date}` : ' soon'}`,
+    `Unless you cancel first, you will be charged ${d.amount || 'your subscription price'}${d.date ? ` on ${d.date}` : ''}.${d.last ? ` Your previous payment was ${d.last}.` : ''}`,
+    `After that you will keep being charged ${d.price || 'every month'}, with the next payment one month later, until you cancel. If you do not cancel, the minimum you will pay is this renewal payment.`,
+    `To stop the payment, cancel before the renewal date: sign in and press "Cancel subscription" here:\n${d.link || site(env) + '/account/billing'}`, `Or email ${BRAND.email}.`, BRAND.legal),
   'payment-failed': async d => mail('Your payment did not go through', d.first ? `You have not been charged and your membership has not started. Try again here:\n${d.link}` : `We could not take your subscription payment. Update your payment details here:\n${d.link}`, BRAND.legal),
-  cancelled: async d => mail('Your subscription is cancelled', d.until ? `You keep access until ${d.until}. You will not be charged again.` : 'You will not be charged again.', `Questions: ${BRAND.email}`, BRAND.legal)
+  cancelled: async d => mail('Your subscription is cancelled: end of contract notice', d.until ? `Your subscription ends on ${d.until}. You keep access until then and will not be charged again.` : `Your subscription ${d.on ? `ended on ${d.on}` : 'has ended'}. You will not be charged again.`,
+    'If you cancelled within 14 days after the day you joined, we refund what you paid within 14 days of your cancellation, to the payment method you used.', `Questions: ${BRAND.email}`, BRAND.legal)
 };
 
 const SEQUENCE = ['sample', 'day2', 'day4', 'day7', 'day10', 'day14'];

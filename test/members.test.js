@@ -75,7 +75,7 @@ test('checkout needs consent and configuration, uses only the server price and r
   const page = await who.get('/checkout?area=nottingham&trade=roofers&project=abc');
   assert.match(page.text, /£9\.99/); assert.match(page.text, /not VAT registered/i); assert.match(page.text, /refund-policy/);
   assert.match(page.text, /name="project" value="abc"/);
-  assert.match(page.text, /Subscribe and pay £9\.99 per month/); assert.match(page.text, /14-day cooling-off/); assert.match(page.text, /I lose my 14-day right to cancel/);
+  assert.match(page.text, /Subscribe and pay £9\.99 per month/); assert.match(page.text, /14-day cooling-off/); assert.match(page.text, /I agree to the terms of service/); assert.match(page.text, /Before you pay/);
   assert.doesNotMatch(page.text, /checked/);
   const refused = await who.post('/checkout', { area: 'nottingham' });
   assert.equal(refused.status, 400); assert.equal(s.calls.length, 0);
@@ -86,7 +86,7 @@ test('checkout needs consent and configuration, uses only the server price and r
   assert.equal(sent['line_items[0][price]'], 'price_test'); assert.equal(sent.mode, 'subscription');
   assert.ok(!JSON.stringify(sent).includes('price_evil'));
   const ctx = JSON.parse((await one(env, 'SELECT context FROM checkouts')).context);
-  assert.ok(ctx.consent_immediate_at); assert.equal(ctx.outcode, 'NG1'); assert.equal(ctx.radius, 10);
+  assert.ok(ctx.consent_immediate_at); assert.ok(ctx.terms_version); assert.match(sent['custom_text[submit][message]'], /obligation to pay £9\.99/); assert.equal(ctx.outcode, 'NG1'); assert.equal(ctx.radius, 10);
 
   for (const extra of [{ STRIPE_PRICE_ID: '' }, { STRIPE_SECRET_KEY: 'sk_live_x' }]) {
     const x = await setup(extra), res = await start(client(x.env));
@@ -354,7 +354,7 @@ test('CSV export: allowance, history, attribution and formula safety', async () 
 
 test('cancelling in the site, cooling-off, fallback request and confirmations', async () => {
   const { s, env } = await setup(), m = await member(env, s, 'stop@example.test');
-  assert.match(JSON.parse((await one(env, "SELECT data FROM outbox WHERE template='welcome'")).data).consent, /Start my access now.*agreed/);
+  assert.match(JSON.parse((await one(env, "SELECT data FROM outbox WHERE template='welcome'")).data).consent, /I agree to the terms.*agreed/);
   assert.match((await m.who.get('/account/billing')).text, /Cancel now under the 14-day right/);
   await m.who.post('/account/cancel', {});
   assert.equal(s.subs[m.sub].cancel_at_period_end, true);
