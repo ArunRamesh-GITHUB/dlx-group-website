@@ -91,7 +91,7 @@ async function confirm(c) {
   const first = !await one(c.env, 'SELECT 1 FROM outbox WHERE dedupe=?', `seq:sample:${q.e}`);
   await startSequence(c.env, q.e);
   if (first) await tellOwner(c, 'briefing', q.e);
-  c.ctx.waitUntil?.(deliver(c.env, { limit: 1 }));
+  c.ctx.waitUntil?.(deliver(c.env, { limit: 3 }));
   return message(c, 'You are confirmed', (first ? 'Your sample is on its way. ' : 'Your choices are saved. ') + 'Every marketing email has an unsubscribe link.');
 }
 
