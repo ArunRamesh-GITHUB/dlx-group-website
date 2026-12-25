@@ -82,7 +82,8 @@ export const templates = {
     `To stop the payment, cancel before the renewal date: sign in and press "Cancel subscription" here:\n${d.link || site(env) + '/account/billing'}`, `Or email ${BRAND.email}.`, BRAND.legal),
   'payment-failed': async d => mail('Your payment did not go through', d.first ? `You have not been charged and your membership has not started. Try again here:\n${d.link}` : `We could not take your subscription payment. Update your payment details here:\n${d.link}`, BRAND.legal),
   cancelled: async d => mail('Your subscription is cancelled: end of contract notice', d.until ? `Your subscription ends on ${d.until}. You keep access until then and will not be charged again.` : `Your subscription ${d.on ? `ended on ${d.on}` : 'has ended'}. You will not be charged again.`,
-    'If you cancelled within 14 days after the day you joined, we refund what you paid within 14 days of your cancellation, to the payment method you used.', `Questions: ${BRAND.email}`, BRAND.legal)
+    'If you cancelled within 14 days after the day you joined, we refund what you paid within 14 days of your cancellation, to the payment method you used.', `Questions: ${BRAND.email}`, BRAND.legal),
+  'trade-confirm': async d => mail('Confirm your place on the subcontract work list', 'Someone (we hope you) joined the DLX Intelligence subcontract work list with this address.', `Confirm here:\n${d.link || ''}`, 'The link lasts 7 days. If this was not you, ignore this email.', d.off && `Unsubscribe from everything:\n${d.off}`, BRAND.legal),
 };
 
 const SEQUENCE = ['sample', 'day2', 'day4', 'day7', 'day10', 'day14'];
@@ -105,6 +106,11 @@ export async function render(env, row) {
     data.link = await signedLink(env, '/free/confirm', 'confirm', row.email, { area: data.area || '', trade: data.trade || '', at: data.at, x });
     data.off = await unsubscribeLink(env, row.email);
   }
+  if (row.template === 'trade-confirm') {
+    x = Number(data.x) > Date.now() + 6 * 864e5 ? data.x : String(Date.now() + 7 * 864e5);
+    data.link = await signedLink(env, '/trades/confirm', 'trade-confirm', row.email, { at: data.at, x });
+    data.off = await unsubscribeLink(env, row.email);
+  }
   if (!templates[row.template]) throw new Error('unknown template ' + row.template);
   const m = await templates[row.template](data, env), headers = {};
   let text = m.text;
@@ -121,7 +127,7 @@ export async function render(env, row) {
 // Why a row must not be sent now, or null.
 async function blocked(env, row) {
   const s = await one(env, 'SELECT reason FROM suppressions WHERE email=?', row.email);
-  if (s && (row.kind === 'marketing' || s.reason === 'bounce' || (s.reason === 'complaint' && ['confirm', 'alert'].includes(row.template)))) return 'suppressed: ' + s.reason;
+  if (s && (row.kind === 'marketing' || s.reason === 'bounce' || (s.reason === 'complaint' && ['confirm', 'trade-confirm', 'alert'].includes(row.template)))) return 'suppressed: ' + s.reason;
   if (NEEDS_CONFIRMED.includes(row.template) && !await one(env, "SELECT 1 FROM subscribers WHERE email=? AND status='confirmed'", row.email)) return 'not subscribed';
   if (SEQUENCE.includes(row.template)) {
     const u = await one(env, 'SELECT * FROM users WHERE email=?', row.email);

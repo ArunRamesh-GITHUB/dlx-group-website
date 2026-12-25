@@ -239,7 +239,7 @@ const sitemap = async c => {
   const site = c.env.SITE_URL || c.url.origin;
   const rows = await all(c.env, "SELECT id,authority,updated_at FROM projects WHERE state='published' AND commercial_reuse=1 AND sensitive=0 AND current=1 AND length(public_summary)>=40 LIMIT 5000");
   const live = (await counts(c)).filter(r => r.live >= c.cfg.minCurrentForSale).map(r => '/locations/' + slugify(r.authority));
-  const urls = ['/', '/discover', '/opportunities', '/pricing', '/reports', '/insights', '/about', '/data-sources', '/free', ...live, ...rows.map(r => '/projects/' + r.id)];
+  const urls = ['/', '/discover', '/opportunities', '/pricing', '/reports', '/insights', '/about', '/data-sources', '/free', '/trades', ...live, ...rows.map(r => '/projects/' + r.id)];
   return send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map(u => `<url><loc>${site}${u}</loc></url>`).join('')}</urlset>`, { type: 'application/xml' });
 };
 const robots = c => send(c.env.ENVIRONMENT === 'production' ? `User-agent: *\nDisallow: /dashboard\nDisallow: /account\nDisallow: /admin\nDisallow: /api\nDisallow: /checkout\nSitemap: ${c.env.SITE_URL || c.url.origin}/sitemap.xml\n` : 'User-agent: *\nDisallow: /\n', { type: 'text/plain' });

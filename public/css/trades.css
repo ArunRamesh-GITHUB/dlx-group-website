@@ -1,0 +1,10 @@
+.tr{padding-top:16px}
+.tr h1{font-size:clamp(1.6rem,7.5vw,2.6rem);margin:0 0 6px;line-height:1.1}
+.tr .lead{margin:0 0 4px;font-size:1rem}
+.tr .fine{margin:0 0 8px}
+.tr form .field{margin:0 0 8px}
+.tr input:not([type=checkbox]),.tr select,.tr textarea{width:100%;font-size:16px}
+.tr .tick{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:400;font-size:.95rem}
+.tr .tick input{width:24px;height:24px;flex:0 0 auto}
+.tr .btn{min-height:52px}
+.tr-reel li{margin-bottom:12px}

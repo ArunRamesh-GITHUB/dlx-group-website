@@ -15,8 +15,8 @@ export function page(c, opts, body) {
   const title = opts.title ? `${opts.title} | ${BRAND.name}` : BRAND.name;
   const noindex = opts.noindex || c.env.ENVIRONMENT !== 'production';
   const account = c.user ? '/dashboard' : '/login';
-  const links = [['/#proof', 'Free examples'], ['/find', 'Search projects'], ['/pricing', 'Pricing'], ['/reports', 'Area reports'], ['/free', 'Free briefing']];
-  const nav = h`<nav aria-label="Main">${opts.focused ? '' : links.slice(0, 3).map(([u, t]) => h`<a class="nav-extra" href="${u}">${t}</a>`)}<a class="login" href="${account}">${c.user ? 'Dashboard' : 'Log in'}</a>
+  const links = [['/#proof', 'Free examples'], ['/find', 'Search projects'], ['/trades', 'Subcontract work'], ['/pricing', 'Pricing'], ['/reports', 'Area reports'], ['/free', 'Free briefing']];
+  const nav = h`<nav aria-label="Main">${opts.focused ? '' : links.slice(0, 4).map(([u, t]) => h`<a class="nav-extra" href="${u}">${t}</a>`)}<a class="login" href="${account}">${c.user ? 'Dashboard' : 'Log in'}</a>
 <details class="menu"><summary aria-label="Menu"><span></span></summary><div>${links.map(([u, t]) => h`<a href="${u}">${t}</a>`)}</div></details></nav>`;
   const forced = c.env.ENVIRONMENT !== 'production' && c.previewState;
   const doc = h`<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -29,7 +29,7 @@ ${opts.jsonld ? raw('<script type="application/ld+json">' + JSON.stringify(opts.
 <header class="top"><div class="wrap">${logo()}${nav}</div></header>
 ${forced ? h`<p class="preview-flag">Preview: “${forced}” state · <a href="?state=off">Turn off</a></p>` : ''}
 <main id="main">${body}</main>
-<footer><div class="wrap">${logo()}<p><a href="/opportunities">Search projects</a><a href="/map">Map</a><a href="/reports">Area reports</a><a href="/free">Free briefing</a><a href="/pricing">Pricing</a><a href="${account}">Log in</a></p><p><a href="/about">About</a><a href="/data-sources">Data sources</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/cookies">Cookies</a><a href="/refund-policy">Refunds and cancellation</a><a href="/contact">Contact</a></p>
+<footer><div class="wrap">${logo()}<p><a href="/opportunities">Search projects</a><a href="/map">Map</a><a href="/trades">Subcontract work</a><a href="/reports">Area reports</a><a href="/free">Free briefing</a><a href="/pricing">Pricing</a><a href="${account}">Log in</a></p><p><a href="/about">About</a><a href="/data-sources">Data sources</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/cookies">Cookies</a><a href="/refund-policy">Refunds and cancellation</a><a href="/contact">Contact</a></p>
 <p class="fine">${BRAND.legal}</p><p class="fine">A planning record is not a confirmed contract, tender or start date. Photographs are illustrative.</p></div></footer>
 <script src="/js/site.js?v=${ASSETS}" defer></script>${(opts.scripts || []).map(s => h`<script src="${s}?v=${ASSETS}" defer></script>`)}</body></html>`;
   return send(String(doc), { status: opts.status || 200, headers: opts.headers });
