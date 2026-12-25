@@ -17,7 +17,7 @@ export const PROJECT_STATES = ['draft', 'under_review', 'approved', 'published',
 const REQUEST_STATUSES = ['open', 'in_progress', 'resolved', 'rejected', 'notified'];
 const SOURCES = ['facebook', 'instagram', 'tiktok', 'linkedin', 'google', 'leaflet', 'partner', 'other'];
 const MAGNETS = ['free-briefing', 'sample', 'pricing'];
-const TABS = [['', 'Overview'], ['projects', 'Projects'], ['data', 'Data quality'], ['people', 'People'], ['requests', 'Requests'], ['email', 'Email'], ['campaigns', 'Campaigns'], ['preview', 'Preview as'], ['analytics', 'Analytics'], ['settings', 'Settings']];
+const TABS = [['', 'Overview'], ['projects', 'Projects'], ['data', 'Data quality'], ['people', 'People'], ['requests', 'Requests'], ['trades', 'Trades'], ['email', 'Email'], ['campaigns', 'Campaigns'], ['preview', 'Preview as'], ['analytics', 'Analytics'], ['settings', 'Settings']];
 
 const view = (c, title, ...body) => page(c, { title: 'Admin: ' + title, noindex: true, path: '/admin', styles: ['/css/admin.css'] },
   h`<section class="wrap section admin"><h1>${title}</h1><nav class="tabs" aria-label="Admin">${TABS.map(([p, t]) => { const href = '/admin' + (p ? '/' + p : ''); return h`<a href="${href}"${c.url.pathname === href ? h` aria-current="page"` : ''}>${t}</a>`; })}</nav>${body}</section>`);

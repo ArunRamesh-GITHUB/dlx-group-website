@@ -101,8 +101,9 @@ async function confirm(c) {
 export async function unsubscribe(env, address, reason = 'unsubscribe') {
   // A bounce or complaint is never downgraded to a plain unsubscribe.
   await run(env, "INSERT INTO suppressions(email,reason,at) VALUES(?,?,?) ON CONFLICT(email) DO UPDATE SET reason=CASE WHEN excluded.reason='unsubscribe' AND reason<>'unsubscribe' THEN reason ELSE excluded.reason END, at=excluded.at", address, reason, now());
+  await run(env, 'UPDATE trade_signups SET wants_work=0,wants_weekly=0,unsubscribed_at=? WHERE email=?', now(), address);
   await run(env, 'UPDATE subscribers SET status=? WHERE email=?', reason === 'unsubscribe' ? 'unsubscribed' : reason === 'bounce' ? 'bounced' : 'complained', address);
-  await run(env, "UPDATE outbox SET status='cancelled',error=? WHERE email=? AND status='queued' AND (kind='marketing' OR template='confirm' OR ?<>'unsubscribe')", reason, address, reason);
+  await run(env, "UPDATE outbox SET status='cancelled',error=? WHERE email=? AND status='queued' AND (kind='marketing' OR template IN ('confirm','trade-confirm') OR ?<>'unsubscribe')", reason, address, reason);
 }
 
 async function preferences(c) {

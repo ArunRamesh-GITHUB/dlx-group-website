@@ -30,3 +30,14 @@ test('an email address alone joins the list and the owner is told', async () => 
   assert.match(JSON.parse(row.body).consent, /DLX Intelligence news/);
   assert.equal((await all(env, "SELECT 1 FROM outbox WHERE template='owner-notice'")).length, 1);
 });
+
+test('nothing reads as unfinished or paid, including the legal pages', async () => {
+  const { who } = await setup();
+  for (const path of ['/', '/priority', '/trades', '/terms', '/privacy', '/cookies']) {
+    const r = await who.get(path);
+    assert.equal(r.status, 200, path);
+    assert.doesNotMatch(r.text, /goes live|not on sale|£9\.99|Stripe|subscription|href="\/(pricing|checkout|free|refund-policy)"/i, path);
+  }
+  assert.equal((await who.get('/refund-policy')).location, '/terms');
+  assert.match((await who.get('/')).text, /href="\/trades"/);
+});

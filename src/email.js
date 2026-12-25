@@ -2,7 +2,7 @@
 // Project facts come only from search()+publicView (memberView only for current members).
 import { all, one, run, now } from './db.js';
 import { search, publicView, memberView } from './data.js';
-import { BRAND, config, emailReady, price as planPrice } from './config.js';
+import { BRAND, config, emailReady, selling, price as planPrice } from './config.js';
 import { LOCATIONS, AUDIENCES, STATUSES } from './taxonomy.js';
 import { isMember } from './session.js';
 import { emailSettings } from './growth/schedule.js';
@@ -46,6 +46,7 @@ export const templates = {
   day4: async (d, env) => mail('How to turn planning records into work', GUIDE, `Search current records: ${site(env)}/opportunities`),
   day7: async (d, env) => mail(`Project roundup: ${forWhat(d)}`, 'The strongest records matching your choices.', examples(env, await pick(env, d, 5))),
   day10: async (d, env) => {
+    if (!selling(env)) return { subject: '', text: '', skip: true };
     const cfg = await config(env);
     return mail(`What ${cfg.plan.name} adds to your week`, `Membership costs ${planPrice(cfg)} per ${cfg.plan.interval}. It adds the fuller record (including address, reference and source link where available), saved searches with alerts, project tracking and CSV export.`, 'Examples of records, in the free view:', examples(env, await pick(env, d, 3)), `Details: ${site(env)}/pricing`);
   },
@@ -82,7 +83,8 @@ export const templates = {
     `To stop the payment, cancel before the renewal date: sign in and press "Cancel subscription" here:\n${d.link || site(env) + '/account/billing'}`, `Or email ${BRAND.email}.`, BRAND.legal),
   'payment-failed': async d => mail('Your payment did not go through', d.first ? `You have not been charged and your membership has not started. Try again here:\n${d.link}` : `We could not take your subscription payment. Update your payment details here:\n${d.link}`, BRAND.legal),
   cancelled: async d => mail('Your subscription is cancelled: end of contract notice', d.until ? `Your subscription ends on ${d.until}. You keep access until then and will not be charged again.` : `Your subscription ${d.on ? `ended on ${d.on}` : 'has ended'}. You will not be charged again.`,
-    'If you cancelled within 14 days after the day you joined, we refund what you paid within 14 days of your cancellation, to the payment method you used.', `Questions: ${BRAND.email}`, BRAND.legal)
+    'If you cancelled within 14 days after the day you joined, we refund what you paid within 14 days of your cancellation, to the payment method you used.', `Questions: ${BRAND.email}`, BRAND.legal),
+  'trade-confirm': async d => mail('Confirm your place on the subcontract work list', 'Someone (we hope you) joined the DLX Intelligence subcontract work list with this address.', `Confirm here:\n${d.link || ''}`, 'The link lasts 7 days. If this was not you, ignore this email.', d.off && `Unsubscribe from everything:\n${d.off}`, BRAND.legal),
 };
 
 const SEQUENCE = ['sample', 'day2', 'day4', 'day7', 'day10', 'day14'];
@@ -105,6 +107,11 @@ export async function render(env, row) {
     data.link = await signedLink(env, '/free/confirm', 'confirm', row.email, { area: data.area || '', trade: data.trade || '', at: data.at, x });
     data.off = await unsubscribeLink(env, row.email);
   }
+  if (row.template === 'trade-confirm') {
+    x = Number(data.x) > Date.now() + 6 * 864e5 ? data.x : String(Date.now() + 7 * 864e5);
+    data.link = await signedLink(env, '/trades/confirm', 'trade-confirm', row.email, { at: data.at, x });
+    data.off = await unsubscribeLink(env, row.email);
+  }
   if (!templates[row.template]) throw new Error('unknown template ' + row.template);
   const m = await templates[row.template](data, env), headers = {};
   let text = m.text;
@@ -121,7 +128,7 @@ export async function render(env, row) {
 // Why a row must not be sent now, or null.
 async function blocked(env, row) {
   const s = await one(env, 'SELECT reason FROM suppressions WHERE email=?', row.email);
-  if (s && (row.kind === 'marketing' || s.reason === 'bounce' || (s.reason === 'complaint' && ['confirm', 'alert'].includes(row.template)))) return 'suppressed: ' + s.reason;
+  if (s && (row.kind === 'marketing' || s.reason === 'bounce' || (s.reason === 'complaint' && ['confirm', 'trade-confirm', 'alert'].includes(row.template)))) return 'suppressed: ' + s.reason;
   if (NEEDS_CONFIRMED.includes(row.template) && !await one(env, "SELECT 1 FROM subscribers WHERE email=? AND status='confirmed'", row.email)) return 'not subscribed';
   if (SEQUENCE.includes(row.template)) {
     const u = await one(env, 'SELECT * FROM users WHERE email=?', row.email);

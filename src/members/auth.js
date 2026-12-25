@@ -21,7 +21,7 @@ export async function sendLoginLink(env, address, next, dedupe) {
   await queueEmail(env, { to: address, template: 'login', data: { link: siteUrl(env) + '/login/verify?t=' + t }, dedupe: dedupe || 'login:' + hash.slice(0, 32) });
 }
 
-const loginPage = (c, next, error) => view(c, 'Log in', h`<h1>Log in</h1>${browserAdvice(c)}<p>Enter your membership email address and we will send you a sign-in link. There is no password.</p>
+const loginPage = (c, next, error) => view(c, 'Log in', h`<h1>Log in</h1>${browserAdvice(c)}<p>Enter your account email address and we will send you a sign-in link. There is no password.</p>
 ${error ? h`<p class="notice notice-error" role="alert">${error}</p>` : ''}
 <form method="post" action="/login">${hidden({ next })}<div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" required></div><button class="btn btn-block">Email me a sign-in link</button></form>`, { narrow: true, focused: true, status: error ? 400 : 200 });
 
@@ -41,7 +41,7 @@ export const routes = [
       // Send now; the scheduled Worker only has to retry failures.
       c.ctx.waitUntil?.(deliver(c.env, { limit: 2 }));
     }
-    return view(c, 'Check your email', h`<h1>Check your email</h1><p>If that address has a membership, a sign-in link is on its way. It works once and lasts ${MINUTES} minutes. Check your spam folder too.</p>`, { narrow: true, focused: true });
+    return view(c, 'Check your email', h`<h1>Check your email</h1><p>If that address has an account, a sign-in link is on its way. It works once and lasts ${MINUTES} minutes. Check your spam folder too.</p>`, { narrow: true, focused: true });
   }],
   // GET only shows a button: email scanners that open links cannot use up the token.
   ['GET', '/login/verify', async c => {
