@@ -5,11 +5,11 @@ import { json, redirect, form, email, rateLimit, safeEqual, sha256, HttpError } 
 import { all, one, run, now } from '../db.js';
 import { queueEmail } from '../queue.js';
 import { track, attribution } from '../track.js';
-import { BRAND, emailReady, paymentsReady } from '../config.js';
+import { BRAND, emailReady, paymentsReady, selling } from '../config.js';
 import { reconcile } from '../stripe.js';
 import { LOCATIONS, AUDIENCES, slugify } from '../taxonomy.js';
 import { context } from '../members/common.js';
-import { CONSENT, PRIORITY_CONSENT, honeypot, priorityForm, briefing, styles as formStyles } from '../ui/signup.js';
+import { CONSENT, PRIORITY_CONSENT, LIST_CONSENT, honeypot, priorityForm, briefing, styles as formStyles } from '../ui/signup.js';
 import { sales } from '../sales.js';
 import { currentFor } from '../members/checkout.js';
 import { ingest, publishedKeys, FIELDS, BATCH } from '../ingest.js';
@@ -45,6 +45,8 @@ const needConsent = v => { if (v !== 'yes') throw new HttpError(400, 'Please tic
 const dashboardButton = () => h`<p><a class="btn btn-block" href="/dashboard">Open my dashboard</a></p>`;
 const isMember = c => sales(c).state === 'member';
 const freeForm = c => {
+  // One list while nothing is on sale.
+  if (!selling(c.env)) return redirect('/priority' + c.url.search);
   const b = briefing(c), q = c.url.searchParams, opts = { description: b.offer, path: '/free' };
   if (isMember(c)) return shell(c, opts, 'You are a Pro member', formStyles, dashboardButton());
   return shell(c, opts, 'Free opportunity briefing', formStyles,
@@ -176,18 +178,18 @@ async function sendCoverage(c) {
 // Priority access is its own list: it gives no permission for the briefing or any other marketing.
 async function priorityPage(c) {
   const ctx = context(c.url.searchParams), s = sales(c, { current: await currentFor(c, ctx), ...ctx });
-  const opts = { path: '/priority', description: 'Register interest in DLX Intelligence Pro.' }, go = h`<p><a class="btn btn-block" href="${s.href}">${s.cta}</a></p>`;
+  const opts = { path: '/priority', description: selling(c.env) ? 'Register interest in DLX Intelligence Pro.' : 'Join the DLX Intelligence email list.' }, go = h`<p><a class="btn btn-block" href="${s.href}">${s.cta}</a></p>`;
   if (s.state === 'member') return shell(c, opts, 'You are a Pro member', formStyles, go);
   if (s.state === 'unsupported') return shell(c, opts, 'Not enough coverage yet', formStyles, h`<p>${s.note}</p>`, go);
   if (s.state === 'live') return shell(c, opts, 'Membership is open', formStyles, h`<p>${s.note}</p>`, go);
-  return shell(c, opts, 'Priority access', h`<p>${s.note}</p>`, priorityForm(c, ctx));
+  return shell(c, opts, selling(c.env) ? 'Priority access' : 'Join the email list', h`<p>${s.note}</p>`, priorityForm(c, ctx));
 }
 async function priority(c) {
-  const done = () => message(c, "You're on the priority list", `We will email you when membership opens, and for nothing else. ${emailReady(c.env) ? '' : 'We cannot send email yet, so nothing will arrive for now. '}Questions: ${BRAND.email}.`);
+  const done = () => !selling(c.env) ? message(c, "You're on the list", `Thanks. We have saved your email address. Questions: ${BRAND.email}.`) : message(c, "You're on the priority list", `We will email you when membership opens, and for nothing else. ${emailReady(c.env) ? '' : 'We cannot send email yet, so nothing will arrive for now. '}Questions: ${BRAND.email}.`);
   const f = await submission(c, 'priority'); if (!f) return done();
   const to = needEmail(f.email), chosen = context(f);
   delete chosen.project;
-  await storeOnce(c, 'priority', to, { ...chosen, consent: PRIORITY_CONSENT, consentAt: now() }, () => 'one');
+  await storeOnce(c, 'priority', to, { ...chosen, consent: selling(c.env) ? PRIORITY_CONSENT : LIST_CONSENT, consentAt: now() }, () => 'one');
   await track(c, 'priority_signup', chosen);
   return done();
 }

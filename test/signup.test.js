@@ -13,7 +13,7 @@ const signup = cl => cl.post('/free', { email: WHO, area: 'nottingham', trade: '
 const ab = (enabled = true) => ({ enabled, variants: [{ id: 'a', value: 'One', weight: 1 }, { id: 'b', value: 'Two', weight: 1 }] });
 
 test('forms post to real routes', () => {
-  const c = { env: { ENVIRONMENT: 'production', WEEKLY_BRIEFING: 'live' } };
+  const c = { env: { ENVIRONMENT: 'production', WEEKLY_BRIEFING: 'live', SALES: 'open' } };
   const free = String(signupForm(c, { area: 'derby', trade: 'roofers' }));
   assert.match(free, /action="\/free"/); assert.match(free, /name="area" value="derby"/); assert.match(free, /name="consent"/); assert.match(free, /delivered to your inbox every week/);
   assert.match(String(priorityForm(c, { outcode: 'NG1' })), /action="\/priority"[\s\S]*name="outcode" value="NG1"/);

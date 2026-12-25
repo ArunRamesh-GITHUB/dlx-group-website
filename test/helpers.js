@@ -4,7 +4,7 @@ import { ingest } from '../src/ingest.js';
 
 export const SITE = 'https://dlx.test';
 export function makeEnv(extra = {}) {
-  return { DB: d1(), APP_SECRET: 'test-secret', SITE_URL: SITE, ENVIRONMENT: 'test', ADMIN_EMAILS: 'admin@example.test', INGEST_TOKEN: 'ingest-token', fetch: async () => { throw new Error('network is disabled in tests'); }, ...extra };
+  return { DB: d1(), APP_SECRET: 'test-secret', SITE_URL: SITE, ENVIRONMENT: 'test', ADMIN_EMAILS: 'admin@example.test', SALES: 'open', INGEST_TOKEN: 'ingest-token', fetch: async () => { throw new Error('network is disabled in tests'); }, ...extra };
 }
 // Clearly fictional records. Never load these into a preview or production database.
 export const demo = (n = 1, o = {}) => ({ ext_id: 'demo:' + n, title: `DEMO new dwelling ${n}, Example Road`, summary: `DEMO secret full description ${n} at 12 Example Road`, public_summary: `DEMO public description of fictional record ${n}`, authority: 'Nottingham', location_label: 'Example Road, Nottingham', address: '12 Example Road, Nottingham', outcode: 'NG1', lat: 52.95 + n * 0.001, lon: -1.15, ref: 'DEMO/' + n, status: 'approved', raw_status: 'Approve', kind: 'new-build', type_label: 'New development', decided: '2026-12-01', evidence_date: '2026-12-20', verified_at: '2026-12-20T10:00:00Z', source: 'nottingham', source_url: 'https://example.test/app/' + n, attribution: 'DEMO attribution', licence: 'OGL v3', commercial_reuse: 1, current: 1, sensitive: 0, trades: [{ trade: 'Roofing', basis: 'derived' }], ...o });

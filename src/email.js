@@ -39,7 +39,7 @@ const GUIDE = [
 ].join('\n');
 
 export const templates = {
-  'owner-notice': async (d, env) => mail(`Website: new ${d.kind || 'sign-up or message'}`, `${d.from || 'Someone'} sent a ${d.kind || 'sign-up or message'} on the website.`, 'Full details are under Requests in the admin area.'),
+  'owner-notice': async (d, env) => d.kind === 'priority' ? mail('Website: new email list sign-up', `${d.from} joined the email list.`, 'The full list is under Requests in the admin area.') : mail(`Website: new ${d.kind || 'sign-up or message'}`, `${d.from || 'Someone'} sent a ${d.kind || 'sign-up or message'} on the website.`, 'Full details are under Requests in the admin area.'),
   confirm: async (d, env) => mail('Confirm your free briefing', 'Someone (we hope you) asked for the free DLX Intelligence briefing using this address.', weeklyReady(env) ? OFFER : LATER_OFFER, `Confirm here:\n${d.link}`, 'The link lasts 7 days. If this was not you, ignore this email and you will not get the briefing.', d.off && `Remove this address:\n${d.off}`, BRAND.legal),
   sample: async (d, env) => mail(`Your first local projects: ${forWhat(d)}`, 'You are on. Here are some of the strongest current records we hold for your choices.', examples(env, await pick(env, d, 3))),
   day2: async (d, env) => mail(`One to look at: ${forWhat(d)}`, 'Open the record, check the council source, then decide whether an introduction is worthwhile.', examples(env, await pick(env, d, 1, 3))),

@@ -11,6 +11,8 @@ Planning and development intelligence for construction businesses. Cloudflare Pa
 | `cron/` | Scheduled Worker (email queue and billing reconciliation) |
 | `test/` | `node --test` suite |
 
+Nothing is on sale while the `SALES` variable is unset: every sign-up button collects an email address into `requests` (Admin, Requests, Email list). Set `SALES="open"` to restore pricing and checkout.
+
 ## Run locally (Node 24+)
 
     node scripts/dev.js        # http://localhost:8788, emails are never sent

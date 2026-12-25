@@ -1,3 +1,4 @@
+import { selling } from '../config.js';
 // The free sample report, as a mobile page and a downloadable PDF. Both show the same public three.
 import { h } from '../html.js';
 import { page, ukDate } from '../layout.js';
@@ -15,12 +16,13 @@ async function load(c) {
   if (!Object.hasOwn(LOCATIONS, area) || !Object.hasOwn(AUDIENCES, trade)) return null;
   await rateLimit(c.env, c.req, 'report', 90, 600);
   const data = await weekly(c.env, { area, trade });
-  return { ...data, items: data.items.slice(0, 3), offer: sales(c, { current: data.total, area, trade }) };
+  return { ...data, items: data.items.slice(0, 3), offer: sales(c, { current: data.total, area, trade }), open: selling(c.env) };
 }
-const moreText = ({ total, items, offer }) => {
+const moreText = ({ total, items, offer, open }) => {
   const rest = total - items.length, many = `${rest} more current project${rest === 1 ? '' : 's'}`;
   if (!total) return 'We hold no current matches for this area and trade yet.';
   if (rest <= 0) return 'This sample shows every current match we hold for this area and trade.';
+  if (!open && offer.state !== 'member') return `We hold ${many} here.`;
   if (offer.state === 'unsupported') return `We hold ${many} here, but coverage is not yet good enough to charge for.`;
   return offer.state === 'member' ? `Your dashboard has ${many}.` : `Pro members ${offer.state === 'live' ? 'get' : 'will get'} ${many}.`;
 };

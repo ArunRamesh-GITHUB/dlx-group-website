@@ -106,7 +106,7 @@ async function people(c) {
 async function requests(c) {
   const kind = c.url.searchParams.get('kind') || '';
   const rows = await all(c.env, "SELECT * FROM requests WHERE (?='' OR kind=?) ORDER BY status<>'open', id DESC LIMIT 200", kind, kind);
-  return view(c, 'Requests', h`<p class="tabs">${[['', 'All'], ['correction', 'Corrections'], ['refund', 'Refunds'], ['enterprise', 'Enterprise'], ['coverage', 'Coverage'], ['priority', 'Priority access'], ['contact', 'Contact']].map(([k, t]) => h`<a href="/admin/requests?kind=${k}"${k === kind ? h` aria-current="page"` : ''}>${t}</a>`)}</p>`,
+  return view(c, 'Requests', h`<p class="tabs">${[['', 'All'], ['correction', 'Corrections'], ['refund', 'Refunds'], ['enterprise', 'Enterprise'], ['coverage', 'Coverage'], ['priority', 'Email list'], ['contact', 'Contact']].map(([k, t]) => h`<a href="/admin/requests?kind=${k}"${k === kind ? h` aria-current="page"` : ''}>${t}</a>`)}</p>`,
     table(['Received', 'Kind', 'From', 'Message', 'Project', 'Status'], rows.map(r => [ukDate(r.at), r.kind, r.email, h`<div class="pre">${r.body}</div>`, r.project_id ? h`<a href="/admin/preview?project=${r.project_id}">View</a>` : '',
       rowForm(`/admin/requests/${r.id}`, h`<select name="status" aria-label="Status">${options(REQUEST_STATUSES, r.status)}</select>`)])));
 }

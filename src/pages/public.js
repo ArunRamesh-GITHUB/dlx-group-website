@@ -8,7 +8,7 @@ import { projectCard, projectCards, lockedCard, picture, monthOf, imgSrc } from 
 import { distinct, rank, item, match, NOUNS } from '../relevance.js';
 import { sales } from '../sales.js';
 import { AUDIENCES, LOCATIONS, STATUSES, KINDS, slugify } from '../taxonomy.js';
-import { BRAND } from '../config.js';
+import { BRAND, selling } from '../config.js';
 import { all, one } from '../db.js';
 import { signupForm } from '../ui/signup.js';
 import { track, attribution } from '../track.js';
@@ -63,6 +63,7 @@ const areaName = f => f.point ? `within ${f.radius} miles of ${f.point.label}` :
 function offer(c, f, total) {
   const x = sales(c, { current: total, area: f.area, trade: f.trade });
   if (x.state === 'member') return h`<p><a class="btn" href="${x.href}">${x.cta}</a></p>`;
+  if (!selling(c.env)) return h`<div class="locked"><h3>${x.sellable ? 'Get local project news by email' : 'We do not have good coverage here yet'}</h3><p><a class="btn btn-block" href="${x.href}">${x.unlock}</a></p><p class="fine">${x.note}</p></div>`;
   return h`<div class="locked"><h3>${x.sellable ? `See all ${total} matching records` : 'Our coverage here is not yet good enough to charge you for it'}</h3>
 ${x.sellable ? h`<ul class="ticks"><li>Addresses, references and source links</li><li>Map, filters and saved searches</li><li>Watchlist, notes and CSV export</li></ul>` : h`<p>We found ${total} current record${total === 1 ? '' : 's'} ${areaName(f)}. We would rather tell you that than sell you a thin list.</p>`}
 <p><a class="btn btn-block" href="${x.href}">${x.unlock}</a></p><p class="fine">${x.note}</p></div>`;
@@ -112,6 +113,7 @@ ${c.member ? h`<div class="field"><label for="q">Keyword or reference</label><in
   const pages = c.member && found.total > 20 ? h`<p>${f.offset ? h`<a class="btn btn-ghost" href="/opportunities?${queryString(f, { offset: Math.max(f.offset - 20, 0) })}">Previous</a> ` : ''}${f.offset + 20 < found.total ? h`<a class="btn btn-ghost" href="/opportunities?${queryString(f, { offset: f.offset + 20 })}">Next</a>` : ''}</p>` : '';
   const empty = unknownPlace ? '' : h`<p class="notice">Nothing matches these filters. Try a wider radius, “Any trade”, or include older register entries.</p>`;
   const more = !x.sellable ? h`<section class="unlock"><h2>We’re expanding into ${placeName(f, unknownPlace)}</h2><p>${x.note}</p></section>`
+    : !selling(c.env) ? h`<section class="unlock"><h2>Get local project news by email</h2><p class="fine">${x.note}</p></section>`
     : remaining > 0 ? h`<section class="unlock"><h2>Unlock the remaining ${remaining} project${remaining === 1 ? '' : 's'}</h2><p>Site addresses, council references, source links and saved searches.</p><p class="fine">${x.note}</p></section>` : '';
   return page(c, { title: 'Construction opportunities', path: '/opportunities', noindex: c.url.search !== '', styles: ['/css/projects.css', '/css/signup.css'] }, h`<section class="wrap section presults${c.member ? '' : ' narrow'}">
 <p class="pback"><a href="${f.area && f.area !== 'east-midlands' ? '/locations/' + f.area : '/'}">← ${f.area && f.area !== 'east-midlands' ? LOCATIONS[f.area].name : 'Home'}</a></p>
@@ -120,7 +122,7 @@ ${unknownPlace ? h`<h1>We could not find that place</h1><p class="notice">“${u
 ${filters}
 ${!rows.length ? empty : c.member ? h`<div class="cards">${projectCards(rows.map(p => ({ ...memberView(p), miles: p.miles })), { trade: f.trade })}</div>`
     : h`${feature(items[0])}${items.length > 1 ? h`<ul class="prows">${items.slice(1).map(compact)}</ul>` : ''}`}
-${preview.length ? h`<h2 class="psub">More in this search</h2><div class="plocked">${preview.map(p => lockedCard(publicView(p)))}</div>` : ''}
+${selling(c.env) && preview.length ? h`<h2 class="psub">More in this search</h2><div class="plocked">${preview.map(p => lockedCard(publicView(p)))}</div>` : ''}
 ${pages}${c.member ? h`<form method="post" action="/dashboard/save-search"><input type="hidden" name="query" value="${queryString(f)}"><button class="btn btn-ghost" type="submit">Save this search</button></form>`
     : h`${more}<details class="pemail"><summary>Or get the free email briefing</summary>${signupForm(c, { area: f.area, trade: f.trade })}</details>`}
 <p class="fine">${found.updated ? `Last checked ${ukDate(found.updated)}. ` : ''}Trades and summaries are our reading of each planning description. Attribution for each record is on its page. <a href="/data-sources">Data sources</a>.</p>
@@ -165,12 +167,12 @@ ${c.member ? h`<dt>Submitted</dt><dd>${ukDate(row.submitted)}</dd><dt>Decided</d
 <p class="fine">${row.attribution} <a href="${row.licence_url || '/data-sources'}">${row.licence}</a>. <a href="/corrections?project=${row.id}">Report a correction or ask for removal</a>.</p>
 ${c.member ? h`${row.lat != null ? h`<p><a href="/map?focus=${row.id}">View on the map</a> (position is approximate)</p>` : ''}
 <form method="post" action="/dashboard/save"><input type="hidden" name="project" value="${row.id}"><button class="btn btn-primary btn-block" type="submit">Save to my watchlist</button></form>`
-    : h`<div class="locked"><h3>${x.sellable ? 'Get the site address, council reference and source link' : 'We are still building coverage here'}</h3><p><a class="btn btn-block btn-lg" href="${href}">${x.unlock}</a></p><p class="fine">${x.note}</p></div>`}
+    : h`<div class="locked"><h3>${x.sellable ? (selling(c.env) ? 'Get the site address, council reference and source link' : 'Get local project news by email') : 'We are still building coverage here'}</h3><p><a class="btn btn-block btn-lg" href="${href}">${x.unlock}</a></p><p class="fine">${x.note}</p></div>`}
 <details><summary>Original planning description</summary><p>${v.summary || 'No description published.'}</p></details>
 ${trades.length ? h`<details><summary>Other trades</summary><ul class="tradewhy">${trades.map(t => h`<li><strong>${t.trade}</strong> <span class="badge">${t.basis === 'likely' ? 'Likely' : 'Mentioned'}</span><br>${t.why}</li>`)}</ul></details>` : ''}
 <details><summary>Technical classification</summary><dl class="facts"><dt>Category</dt><dd>${row.type_label}</dd><dt>Dwellings</dt><dd>${v.units ?? 'Not stated'}</dd>${v.hectares ? h`<dt>Site area</dt><dd>${v.hectares} hectares</dd>` : ''}</dl></details>
 <details><summary>How we read this record</summary><p>The headline, match, work and trades are worked out from the wording of the description. “Mentioned” means the description refers to that work; “Likely” is our inference from the project type. Neither confirms that anyone is being sought. Who is doing the work, its value and its start date are not in the record.</p></details>
-${related.length ? h`<h2>Also filed for this site</h2>${c.member ? h`<div class="cards">${projectCards(related.map(y => memberView(y)))}</div>` : h`<p>${related.length} other application${related.length === 1 ? ' is' : 's are'} filed for this site. Members can see ${related.length === 1 ? 'it' : 'them'}.</p>`}` : ''}
+${related.length ? h`<h2>Also filed for this site</h2>${c.member ? h`<div class="cards">${projectCards(related.map(y => memberView(y)))}</div>` : h`<p>${related.length} other application${related.length === 1 ? ' is' : 's are'} filed for this site.${selling(c.env) ? ` Members can see ${related.length === 1 ? 'it' : 'them'}.` : ''}</p>`}` : ''}
 <p><button class="btn btn-ghost" type="button" data-share="${share}">Share this project</button> <span data-share-status role="status"></span></p>
 ${near.length ? h`<h2>Nearby projects</h2><div class="cards">${projectCards(near.map(y => publicView(y)), { trade })}</div>` : ''}</article>`);
 }
@@ -199,7 +201,7 @@ async function mapFallback(c, f) {
 async function mapPage(c) {
   const { filters: f } = await readSearch(c);
   return page(c, { title: 'Opportunity map', path: '/map', noindex: c.url.search !== '', styles: ['/vendor/maplibre-gl.css', '/css/projects.css'], scripts: ['/js/map-loader.js'] }, h`<section class="wrap section"><h1>Opportunity map</h1>
-<p>${c.member ? 'Select a point to open the record. Positions are approximate.' : 'Free view shows how many current records fall in each area. Pro shows each site.'}</p>
+<p>${c.member ? 'Select a point to open the record. Positions are approximate.' : 'Free view shows how many current records fall in each area.'}</p>
 <form class="panel" method="get" action="/map"><div class="row"><div class="field"><label for="where">Town or postcode</label><input id="where" name="where" value="${f.where || ''}" maxlength="40"></div><div class="field"><label for="trade">Trade</label><select id="trade" name="trade">${audienceOptions(f.trade)}</select></div><div class="field"><button class="btn" type="submit">Update map</button></div></div></form>
 <div id="map" data-query="${c.url.searchParams.toString()}" aria-label="Map of planning records"></div><p id="map-status" role="status" class="fine">Loading map…</p>
 <p><a class="btn btn-ghost" href="/opportunities?${queryString(f)}">View these results as a list</a></p>${await mapFallback(c, f)}${c.member ? '' : offer(c, f, (await search(c.env, { ...f, limit: 1 })).total)}

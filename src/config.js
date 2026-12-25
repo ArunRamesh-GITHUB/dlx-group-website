@@ -21,6 +21,8 @@ export const BRAND = {
 };
 // On the live site, anything that depends on email stays closed until email is switched on.
 export const emailReady = env => env.ENVIRONMENT !== 'production' || env.EMAIL_MODE === 'live';
+// Nothing is sold unless SALES="open". Otherwise every sign-up button just collects an email address.
+export const selling = env => env.SALES === 'open';
 // The buy button appears only where checkout can actually complete, in every environment.
 // On the live site email must work too: buyers are owed a written confirmation and need it to sign in.
 export const paymentsReady = env => emailReady(env) && !!(env.STRIPE_SECRET_KEY && env.STRIPE_PRICE_ID && env.STRIPE_WEBHOOK_SECRET)

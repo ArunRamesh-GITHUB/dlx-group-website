@@ -4,7 +4,7 @@ import { page, ukDate } from '../layout.js';
 import { send, redirect, setCookie } from '../http.js';
 import { outcodeOf, project, publicView } from '../data.js';
 import { AUDIENCES, LOCATIONS } from '../taxonomy.js';
-import { price } from '../config.js';
+import { price, selling } from '../config.js';
 import { all } from '../db.js';
 import { track, attribution } from '../track.js';
 import { experiment, campaignFor } from '../experiments.js';
@@ -44,7 +44,11 @@ const campaignCookie = c => {
 const arrow = h` <span aria-hidden="true">→</span>`;
 const buy = (s, label, name, cls = '') => h`<a class="btn btn-lg btn-block ${cls}" href="${s.href}" data-cta="${name}">${label}${arrow}</a>`;
 
-const FAQ = (c, cov, s) => [
+const FAQ = (c, cov, s) => selling(c.env) ? PAID_FAQ(c, cov, s) : [
+  ['What exactly will I receive?', 'Join the list with your email address and we will send DLX Intelligence news, including local building projects. It is free.'],
+  ...PAID_FAQ(c, cov, s).slice(1, 5)
+];
+const PAID_FAQ = (c, cov, s) => [
   ['What exactly will I receive?', `A ranked list of planning projects for your trade, each in plain English with the reason it matches, its status and what to check next. Pro adds the site address, council reference and source link where available, the map, saved projects and CSV export${s.weekly ? ', plus a weekly email of new matches' : ''}.`],
   ['Which areas are covered?', `Current projects: ${cov.areas.join(', ') || 'none yet'}. Elsewhere in Derbyshire and Nottinghamshire we only hold older records, and we do not sell those as new.`],
   ['How often is information updated?', `We refresh from council open data. The latest check was ${cov.checked ? ukDate(cov.checked) : 'not yet recorded'}, and every project shows its own date.`],
@@ -52,7 +56,10 @@ const FAQ = (c, cov, s) => [
   ['How do I pursue a project?', 'Check the council record, see who is named, then make a short, relevant approach. Do not email or text householders without their consent.'],
   ['How do I cancel?', 'Online from your account, at any time. You keep access to the end of the month you have paid for.']
 ];
-const MORE = c => [
+const MORE = c => !selling(c.env) ? [
+  ['Is it free to search?', 'Yes. Search, see examples and open sample shortlists without an account or card.'],
+  ['Does it work on my phone?', 'Yes. It is built for phones first and needs no app.']
+] : [
   ['Is it free to search?', 'Yes. Search, see examples and open sample shortlists without an account or card.'],
   ['Is this public information?', 'Yes. You pay for the time saved: collected, put in plain English, ranked for your trade.'],
   ['Does it work on my phone?', 'Yes. It is built for phones first and needs no app.'],
@@ -62,6 +69,7 @@ const faqList = rows => rows.map(([q, a]) => h`<details><summary>${q}</summary><
 const faqs = (c, cov, s) => h`<div class="faq">${faqList(FAQ(c, cov, s))}<details class="more"><summary>More questions</summary><div>${faqList(MORE(c))}</div></details></div>`;
 
 export function offerSection(c, s, offerLine) {
+  if (!selling(c.env)) return '';
   const benefits = ['Projects ranked for your trade', 'Full site details and council links where available', ...(s.weekly ? ['Weekly email of new matches'] : []), 'Interactive project map', 'Saved projects, notes and CSV export'];
   return h`<section class="section" id="pricing"><div class="wrap offer">
 <div class="offer-head"><h2>Let us do <mark>the searching.</mark></h2><p class="lead">${offerLine || 'Stop checking council websites in the evenings. Open one ranked list for your trade.'}</p>
@@ -167,7 +175,7 @@ ${offerSection(c, s, camp?.offer)}
 
 <section class="section section-grey" id="faq"><div class="wrap narrow"><h2>Questions</h2>${faqs(c, cov, s)}
 <div class="final"><h2>What could be getting built near you?</h2>${buy(s, s.cta, 'final-buy')}
-<details class="briefing"><summary>Not ready? Get free projects by email</summary>${signupForm(c, { area, trade })}</details></div></div></section>
+${selling(c.env) ? h`<details class="briefing"><summary>Not ready? Get free projects by email</summary>${signupForm(c, { area, trade })}</details>` : signupForm(c, { area, trade })}</div></div></section>
 ${sticky && s.state !== 'member' ? h`<div class="stickybar" data-sticky><a class="btn btn-lg btn-block" href="${s.href}" data-cta="sticky">${s.unlock}${arrow}</a></div>` : ''}`);
 }
 
@@ -206,6 +214,7 @@ ${covered}<div class="finder-actions"><button class="btn btn-lg" type="submit">N
 }
 
 async function pricing(c) {
+  if (!selling(c.env)) return redirect('/priority' + c.url.search);
   await track(c, 'pricing_view');
   const cov = await coverage(c.env);
   const area = pick(LOCATIONS, c.url.searchParams.get('area')), trade = pick(AUDIENCES, c.url.searchParams.get('trade'));

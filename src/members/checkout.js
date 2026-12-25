@@ -2,7 +2,7 @@
 import { h } from '../html.js';
 import { redirect, json, form, rateLimit, setCookie, cookies, sha256, token, safeEqual, HttpError } from '../http.js';
 import { one, run, now } from '../db.js';
-import { price, BRAND } from '../config.js';
+import { price, BRAND, selling } from '../config.js';
 import { CONSENT, TERMS_VERSION, keyInfo, businessAddress } from '../subscription.js';
 import { startSession, isAdmin } from '../session.js';
 import { track, attribution } from '../track.js';
@@ -60,12 +60,14 @@ function summary(c, ctx, error) {
 }
 
 async function showCheckout(c) {
+  if (!selling(c.env) && !c.member) return redirect('/priority' + c.url.search);
   await track(c, 'cta_click', { trade: c.url.searchParams.get('trade'), area: c.url.searchParams.get('area') });
   const ctx = context(c.url.searchParams);
   return await instead(c, ctx) || summary(c, ctx);
 }
 
 async function createCheckout(c) {
+  if (!selling(c.env) && !c.member) return redirect('/priority');
   await rateLimit(c.env, c.req, 'checkout', 10, 600);
   const input = await form(c.req), ctx = context(input), other = await instead(c, ctx);
   if (other) return other;
